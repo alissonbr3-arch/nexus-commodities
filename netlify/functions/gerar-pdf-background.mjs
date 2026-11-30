@@ -26,7 +26,7 @@ async function enviar(telefone, caminho, corpo) {
   return false;
 }
 
-export async function gerarPdf(url) {
+export async function gerarPdf(url, margem = "0") {
   const browser = await puppeteer.launch({
     args: chromium.args, defaultViewport: { width: 1240, height: 1754 },
     executablePath: await chromium.executablePath(), headless: true,
@@ -40,7 +40,7 @@ export async function gerarPdf(url) {
       const msg = await page.evaluate(() => document.body?.innerText || "").catch(() => "");
       throw new Error(msg.trim().slice(0, 200) || `página respondeu ${resp?.status()}`);
     }
-    return Buffer.from(await page.pdf({ format: "A4", printBackground: true, preferCSSPageSize: true, margin: { top: "0", bottom: "0", left: "0", right: "0" } }));
+    return Buffer.from(await page.pdf({ format: "A4", printBackground: true, preferCSSPageSize: true, margin: { top: margem, bottom: margem, left: margem, right: margem } }));
   } finally {
     await browser.close().catch(() => {});
   }
@@ -55,7 +55,8 @@ export default async (req) => {
     : null;
   if (!url || !p.telefone) return;
   try {
-    const pdf = await gerarPdf(url);
+    // A Confirmação não define margem de página; o Relatório já vem com a sua.
+    const pdf = await gerarPdf(url, p.tipo === "confirmacao" ? "12mm" : "0");
     const nome = String(p.nome_arquivo || (p.tipo === "confirmacao" ? "Confirmação" : "Relatório")).replace(/[\/\\:*?"<>|]/g, "-").trim();
     const ok = await enviar(p.telefone, "send-document/pdf", {
       document: `data:application/pdf;base64,${pdf.toString("base64")}`,
