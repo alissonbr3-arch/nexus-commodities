@@ -40,6 +40,8 @@ export async function gerarPdf(url, margem = "0") {
       const msg = await page.evaluate(() => document.body?.innerText || "").catch(() => "");
       throw new Error(msg.trim().slice(0, 200) || `página respondeu ${resp?.status()}`);
     }
+    // A Confirmação tem largura fixa de 800px (maior que a área útil do A4): no PDF ela ocupa a largura da folha.
+    await page.addStyleTag({ content: "body{max-width:none!important;margin:0!important;padding:0 4px!important;box-sizing:border-box}" });
     return Buffer.from(await page.pdf({ format: "A4", printBackground: true, preferCSSPageSize: true, margin: { top: margem, bottom: margem, left: margem, right: margem } }));
   } finally {
     await browser.close().catch(() => {});
