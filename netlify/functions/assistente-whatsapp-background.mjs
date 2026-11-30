@@ -157,6 +157,8 @@ const FERRAMENTAS = [
       endereco: { type: "string" }, numero: { type: "string" }, complemento: { type: "string" }, bairro: { type: "string" }, cidade: { type: "string" }, uf: { type: "string" }, cep: { type: "string" },
       telefone: { type: "string" }, email: { type: "string" },
       banco: { type: "string" }, agencia: { type: "string" }, conta: { type: "string" }, tipo_conta: { type: "string" }, pix: { type: "string" }, titular_conta: { type: "string" } } }, sobrescrever: { type: "boolean" } }, required: ["quem", "dados"] } },
+  { name: "enviar_pdf", description: "Gera em PDF e manda aqui no WhatsApp: a Confirmação de Negócio de um contrato (tipo confirmacao + contrato) ou o Relatório de posição de um produtor, com os negócios em aberto, pagamentos e saldos (tipo relatorio + produtor). Por padrão manda pro próprio corretor; com para='produtor' manda direto no WhatsApp do produtor (só depois do corretor confirmar com 'sim'). O PDF chega em alguns segundos, numa mensagem separada.",
+    input_schema: { type: "object", properties: { tipo: { type: "string", enum: ["confirmacao", "relatorio"] }, contrato: { type: "string" }, produtor: { type: "string", description: "Nome do produtor (relatório)." }, grupo: { type: "boolean", description: "Relatório de todo o grupo/sócios do produtor num documento só." }, para: { type: "string", enum: ["corretor", "produtor"] } }, required: ["tipo"] } },
   { name: "salvar_documento_pendente", description: "Salva no Google Drive (pasta do contrato) o documento que o corretor mandou e que ficou esperando o número do contrato. Pode chamar direto quando o corretor disser de qual contrato é (ex.: '141' ou 'sim' confirmando o palpite).",
     input_schema: { type: "object", properties: { documento_id: { type: "string" }, contrato: { type: "string" } }, required: ["documento_id", "contrato"] } },
 ];
@@ -368,6 +370,42 @@ async function executar(nome, input, ctx) {
       await db("nexus_audit_log", { method: "POST", body: JSON.stringify({ tabela: "nexus_cadastros", registro_id: c.id, acao: "assistente_whatsapp:completar_cadastro", usuario_id: ctx.corretor.user_id, alteracoes: upd }) }).catch(() => {});
       return { ok: true, cadastro: c.nome, preenchidos: Object.keys(upd), ja_tinham_valor: Object.keys(col).filter(k => !(k in upd)), fazenda_criada: fazenda };
     }
+    case "enviar_pdf": {
+      const paraProdutor = input.para === "produtor";
+      if (paraProdutor && !AFIRMATIVO.test(ctx.ultimaMensagem)) return { erro: "Ainda não confirmado. Diga pra qual produtor e número vai mandar e pergunte 'Confirma?'." };
+      let corpo, produtorId, descricao;
+      if (input.tipo === "confirmacao") {
+        const n = acharNegocio(d, input.contrato);
+        if (!n) return { erro: "Contrato não encontrado." };
+        const vend = vendedorDe(d, n), comp = compradorDe(d, n);
+        corpo = { tipo: "confirmacao", id: n.id, nome_arquivo: `Confirmação ${n.numero_contrato} - ${vend} x ${comp}`, legenda: `📄 Confirmação ${n.numero_contrato} · ${vend} x ${comp}` };
+        produtorId = n.produtor_id; descricao = `Confirmação do ${n.numero_contrato}`;
+      } else {
+        const alvo = norm(input.produtor || "").split(/\s+/).filter(Boolean);
+        if (!alvo.length) return { erro: "Diga de qual produtor é o relatório." };
+        const achados = (await db("nexus_cadastros?select=id,nome,apelido,tipo,grupo_id")).filter(c => c.tipo === "Produtor" && alvo.every(w => norm(`${c.nome} ${c.apelido || ""}`).includes(w)));
+        if (!achados.length) return { erro: "Nenhum produtor com esse nome." };
+        if (achados.length > 1) return { erro: "Achei mais de um produtor, pergunte qual.", opcoes: achados.slice(0, 6).map(c => c.nome) };
+        const c = achados[0];
+        const porGrupo = input.grupo && c.grupo_id;
+        corpo = { tipo: "relatorio", ...(porGrupo ? { grupo: c.grupo_id } : { id: c.id }), nome_arquivo: `Relatório Nexus - ${c.nome}`, legenda: `📊 Relatório de posição · ${c.nome}` };
+        produtorId = c.id; descricao = `Relatório de ${c.nome}${porGrupo ? " (grupo)" : ""}`;
+      }
+      let telefone = ctx.telefone;
+      if (paraProdutor) {
+        const pr = (await db(`nexus_cadastros?id=eq.${produtorId}&select=nome,telefone`))[0];
+        const t = String(pr?.telefone || "").replace(/\D/g, "");
+        if (t.length < 10) return { erro: `O cadastro de ${pr?.nome || "produtor"} não tem telefone.` };
+        telefone = t.startsWith("55") ? t : "55" + t;
+      }
+      const r = await fetch(`${process.env.URL || "https://painel.nexuscommoditiesms.com.br"}/.netlify/functions/gerar-pdf-background`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...corpo, telefone, segredo: process.env.WHATSAPP_WEBHOOK_SECRET }),
+      }).catch(e => ({ ok: false, status: String(e) }));
+      if (!r.ok) return { erro: `Não consegui pedir o PDF (${r.status}).` };
+      if (paraProdutor) await db("nexus_audit_log", { method: "POST", body: JSON.stringify({ tabela: "nexus_cadastros", registro_id: produtorId, acao: "assistente_whatsapp:enviar_pdf", usuario_id: ctx.corretor.user_id, alteracoes: { pdf: descricao, telefone } }) }).catch(() => {});
+      return { ok: true, gerando: descricao, enviando_para: paraProdutor ? "produtor" : "corretor", aviso: "O PDF chega em alguns segundos numa mensagem separada." };
+    }
     case "salvar_documento_pendente": {
       const doc = (await db(`nexus_assistente_docs?id=eq.${encodeURIComponent(input.documento_id)}&telefone=eq.${ctx.telefone}&select=*`))[0];
       if (!doc) return { erro: "Documento pendente não encontrado." };
@@ -405,6 +443,7 @@ Como trabalhar:
 - Ferramentas que GRAVAM (marcar_pagamento, registrar_carga, marcar_checklist, criar_tarefa): antes de chamar, diga exatamente o que vai gravar (contrato, partes, valores, datas) e pergunte "Confirma?". Só chame depois que o corretor responder "sim". Depois, diga o que foi gravado.
 - Documentos: quando o histórico mostrar um documento pendente (com o id) e o corretor disser de qual contrato é (ou "sim" para o palpite), chame salvar_documento_pendente direto e mande o link.
 - Cadastro de produtor: o histórico mostra os dados lidos de cada documento de cadastro (CNH, IE, comprovante de endereço, dados bancários). Quando o corretor pedir para criar o cadastro, junte os dados de todos os documentos daquele produtor, mostre um resumo (nome, CPF/CNPJ, nascimento, IE, fazenda e município, endereço, banco/PIX, telefone se ele informou) e pergunte "Confirma?". Com o "sim", chame criar_cadastro_produtor; se já existir, ofereça completar_cadastro. Pergunte o telefone/WhatsApp do produtor se ninguém informou.
+- PDFs: o corretor pode pedir a Confirmação de um contrato ou o Relatório de um produtor em PDF — use enviar_pdf (manda pra ele mesmo, sem precisar confirmar). Mandar direto pro produtor só depois de dizer pra quem vai e o corretor responder "sim". Depois de chamar, avise curto que o PDF está chegando.
 - Para criar uma negociação nova, oriente o corretor a mandar a mensagem começando com "Nova negociação" no formato que ele já usa, ou criar pelo painel.
 - Se pedirem algo que você não consegue fazer, diga com franqueza e sugira o caminho no painel (painel.nexuscommoditiesms.com.br).`;
 

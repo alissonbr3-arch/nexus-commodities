@@ -1,0 +1,69 @@
+// Gera em PDF a Confirmação de Negócio ou o Relatório de posição do produtor (as mesmas páginas
+// públicas que o painel já monta: confirmacao-publica e relatorio-mensal-publico), abrindo a
+// página num Chrome sem tela e "imprimindo" em PDF, e manda o arquivo no WhatsApp pela Z-API.
+// Chamada pela assistente do WhatsApp (assistente-whatsapp-background) com o segredo do webhook.
+// Background (até 15 min) porque o Chrome leva alguns segundos pra abrir.
+import chromium from "@sparticuz/chromium";
+import puppeteer from "puppeteer-core";
+
+const BASE = "https://painel.nexuscommoditiesms.com.br/.netlify/functions";
+
+function telefoneEnvio(t) {
+  const d = String(t || "").replace(/\D/g, "");
+  return d.length === 12 && d.startsWith("55") && /[6-9]/.test(d[4]) ? d.slice(0, 4) + "9" + d.slice(4) : d;
+}
+async function zapi(caminho, corpo) {
+  const { ZAPI_INSTANCE_ID, ZAPI_TOKEN, ZAPI_CLIENT_TOKEN } = process.env;
+  const r = await fetch(`https://api.z-api.io/instances/${ZAPI_INSTANCE_ID}/token/${ZAPI_TOKEN}/${caminho}`, {
+    method: "POST", headers: { "Content-Type": "application/json", "Client-Token": ZAPI_CLIENT_TOKEN }, body: JSON.stringify(corpo),
+  }).catch(e => ({ ok: false, status: 0, text: async () => String(e) }));
+  const txt = await r.text();
+  console.log("Z-API", caminho, corpo.phone, r.status, txt.slice(0, 200));
+  return r.ok && !/error/i.test(txt);
+}
+async function enviar(telefone, caminho, corpo) {
+  for (const phone of [...new Set([telefone, telefoneEnvio(telefone)])]) if (await zapi(caminho, { ...corpo, phone })) return true;
+  return false;
+}
+
+export async function gerarPdf(url) {
+  const browser = await puppeteer.launch({
+    args: chromium.args, defaultViewport: { width: 1240, height: 1754 },
+    executablePath: await chromium.executablePath(), headless: true,
+  });
+  try {
+    const page = await browser.newPage();
+    // As páginas chamam window.print() ao abrir — no Chrome sem tela isso só atrapalha.
+    await page.evaluateOnNewDocument(() => { window.print = () => {}; });
+    const resp = await page.goto(url, { waitUntil: "networkidle0", timeout: 45000 });
+    if (!resp || resp.status() >= 400) {
+      const msg = await page.evaluate(() => document.body?.innerText || "").catch(() => "");
+      throw new Error(msg.trim().slice(0, 200) || `página respondeu ${resp?.status()}`);
+    }
+    return Buffer.from(await page.pdf({ format: "A4", printBackground: true, preferCSSPageSize: true, margin: { top: "0", bottom: "0", left: "0", right: "0" } }));
+  } finally {
+    await browser.close().catch(() => {});
+  }
+}
+
+export default async (req) => {
+  let p;
+  try { p = await req.json(); } catch { return; }
+  if (!process.env.WHATSAPP_WEBHOOK_SECRET || p.segredo !== process.env.WHATSAPP_WEBHOOK_SECRET) { console.log("gerar-pdf: segredo inválido"); return; }
+  const url = p.tipo === "confirmacao" ? `${BASE}/confirmacao-publica?id=${encodeURIComponent(p.id)}`
+    : p.tipo === "relatorio" ? `${BASE}/relatorio-mensal-publico?${p.grupo ? "grupo=" + encodeURIComponent(p.grupo) : "id=" + encodeURIComponent(p.id)}`
+    : null;
+  if (!url || !p.telefone) return;
+  try {
+    const pdf = await gerarPdf(url);
+    const nome = String(p.nome_arquivo || (p.tipo === "confirmacao" ? "Confirmação" : "Relatório")).replace(/[\/\\:*?"<>|]/g, "-").trim();
+    const ok = await enviar(p.telefone, "send-document/pdf", {
+      document: `data:application/pdf;base64,${pdf.toString("base64")}`,
+      fileName: nome, caption: p.legenda || "",
+    });
+    if (!ok) await enviar(p.telefone, "send-text", { message: `⚠️ Gerei o PDF (${nome}), mas o WhatsApp não aceitou o arquivo. Tenta de novo daqui a pouco.` });
+  } catch (e) {
+    console.log("gerar-pdf erro:", e);
+    await enviar(p.telefone, "send-text", { message: `⚠️ Não consegui gerar o PDF: ${e.message}` });
+  }
+};

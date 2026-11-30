@@ -4,3 +4,8 @@
 
 [functions]
   directory = "netlify/functions"
+
+# PDF no servidor (Chrome sem tela): leva o pacote do Chromium inteiro junto da function.
+[functions."gerar-pdf-background"]
+  node_bundler = "esbuild"
+  external_node_modules = ["@sparticuz/chromium", "puppeteer-core"]
