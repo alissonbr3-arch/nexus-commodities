@@ -24,7 +24,7 @@ const fmtMoney = v => Number(v || 0).toLocaleString("pt-BR", { style: "currency"
 export default async (req) => {
   let p;
   try { p = await req.json(); } catch { return; }
-  const { access_token, relatorios } = p || {};
+  const { access_token, relatorios, teste } = p || {};
   if (!access_token || !Array.isArray(relatorios) || !relatorios.length) return;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY, resendKey = process.env.RESEND_API_KEY;
   const adminHeaders = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
@@ -38,11 +38,13 @@ export default async (req) => {
   for (const r of relatorios.slice(0, 50)) {
     if (!/^[0-9a-f-]{36}$/i.test(r.cliente_id || "") || !r.html) continue;
     const cad = (await fetch(`${SUPABASE_URL}/rest/v1/nexus_cadastros?id=eq.${r.cliente_id}&select=id,nome,email,emails_extra`, { headers: adminHeaders }).then(x => x.json()))[0];
-    const destinatarios = [...new Set([cad?.email, ...(cad?.emails_extra || [])].filter(Boolean))];
+    const doCadastro = [...new Set([cad?.email, ...(cad?.emails_extra || [])].filter(Boolean))];
+    // Teste: vai só pra caixa da Nexus, o comprador não recebe.
+    const destinatarios = teste ? [BCC_NEXUS] : doCadastro;
     let sucesso = false, erro = null;
     try {
       if (!cad) throw new Error("Comprador não encontrado.");
-      if (!destinatarios.length) throw new Error("Comprador sem e-mail cadastrado.");
+      if (!doCadastro.length) throw new Error("Comprador sem e-mail cadastrado.");
       if (!resendKey) throw new Error("RESEND_API_KEY não configurada.");
       const pdf = await gerarPdf({ html: r.html }, "10mm");
       const hoje = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Campo_Grande" });
@@ -51,9 +53,9 @@ export default async (req) => {
         method: "POST",
         headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({
-          from: FROM_EMAIL, to: destinatarios, bcc: BCC_NEXUS,
-          subject: `Relatório de Comissões — ${cad.nome} — Nexus Commodities`,
-          html: `<p>Olá,</p><p>Segue em anexo o relatório das comissões de corretagem referentes aos negócios intermediados pela Nexus Commodities${r.qtd ? ` (${r.qtd} lançamento${r.qtd === 1 ? "" : "s"}, total de ${fmtMoney(r.total)})` : ""}.</p><p>Qualquer dúvida, fale com seu corretor.</p>${ASSINATURA_EMAIL_HTML}`,
+          from: FROM_EMAIL, to: destinatarios, ...(teste ? {} : { bcc: BCC_NEXUS }),
+          subject: `${teste ? "[TESTE] " : ""}Relatório de Comissões — ${cad.nome} — Nexus Commodities`,
+          html: `${teste ? `<p><b>[TESTE — só para a Nexus; iria para: ${doCadastro.join(", ")}]</b></p>` : ""}<p>Olá,</p><p>Segue em anexo o relatório das comissões de corretagem referentes aos negócios intermediados pela Nexus Commodities${r.qtd ? ` (${r.qtd} lançamento${r.qtd === 1 ? "" : "s"}, total de ${fmtMoney(r.total)})` : ""}.</p><p>Qualquer dúvida, fale com seu corretor.</p>${ASSINATURA_EMAIL_HTML}`,
           attachments: [{ filename: nomeArquivo, content: pdf.toString("base64") }],
         }),
       });
@@ -69,7 +71,7 @@ export default async (req) => {
       headers: { ...adminHeaders, "Content-Type": "application/json", Prefer: "return=minimal" },
       body: JSON.stringify({
         negocio_id: (r.negocio_ids || [])[0] || null, tipo: "Relatório de Comissões",
-        destinatarios: [...destinatarios, `${BCC_NEXUS} (cópia)`].join(", ") || "—",
+        destinatarios: (teste ? `TESTE → ${BCC_NEXUS}` : [...destinatarios, `${BCC_NEXUS} (cópia)`].join(", ")) || "—",
         enviado_por: caller.id, sucesso, erro,
       }),
     }).catch(() => {});

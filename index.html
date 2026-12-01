@@ -1020,7 +1020,7 @@ tr.neg-completo:hover > td { background: rgba(59,130,246,0.14); }
                 </select>
                 <select class="filter" id="comissoesFilterMes"><option value="">Todos os meses</option></select>
               </div>
-              <div style="display:flex;gap:8px"><button class="btn-ghost" onclick="enviarRelatorioComissoesCompradores()" title="Manda o relatório em PDF pro e-mail de cada comprador (só as comissões pagas pelo comprador)">Enviar aos compradores</button><button class="btn-primary" id="comissoesGerarRelatorioBtn" onclick="gerarRelatorioComissoes()">Gerar relatório</button></div>
+              <div style="display:flex;gap:8px"><button class="btn-ghost" onclick="enviarRelatorioComissoesCompradores()" title="Manda o relatório em PDF pro e-mail de cada comprador (só as comissões pagas pelo comprador)">Enviar aos compradores</button><button class="btn-ghost" onclick="enviarRelatorioComissoesCompradores(true)" title="Manda os mesmos relatórios só para o e-mail da Nexus, pra conferir antes">Testar</button><button class="btn-primary" id="comissoesGerarRelatorioBtn" onclick="gerarRelatorioComissoes()">Gerar relatório</button></div>
             </div>
             <div class="map-note" style="margin-bottom:8px">Vencimento = dia 10 do mês seguinte ao pagamento da venda pelo comprador. O filtro de mês considera o vencimento.</div>
             <div class="hint" id="comissoesTotalReceber" style="margin-bottom:10px;font-weight:600;color:var(--gold)"></div>
@@ -6264,7 +6264,7 @@ function gerarRelatorioComissoes() {
 // marcadas): só as comissões pagas pelo comprador, um relatório por comprador, pros e-mails do
 // cadastro dele (principal + extras). O PDF é montado no servidor (Chrome sem tela) e o envio
 // aparece no Histórico de envios.
-async function enviarRelatorioComissoesCompradores() {
+async function enviarRelatorioComissoesCompradores(teste = false) {
   const selecionadas = (comissoesListAtual || []).filter(c => comissoesSelecionados.has(c.id));
   const list = (selecionadas.length ? selecionadas : comissoesListAtual) || [];
   const doComprador = list.filter(c => c.pagador === "Comprador" && c.negocio.cliente_id);
@@ -6282,7 +6282,7 @@ async function enviarRelatorioComissoesCompradores() {
   const fora = list.length - doComprador.length;
   const resumo = envios.map(e => `- ${e.cad.nome}: ${e.linhas.length} comissão(ões), ${fmtMoney(e.linhas.reduce((s, c) => s + c.valor, 0))} → ${e.emails.join(", ")}`).join("\n");
   const avisos = [fora ? `${fora} comissão(ões) paga(s) pelo vendedor ficam de fora.` : "", semEmail.length ? `Sem e-mail cadastrado (não vai): ${semEmail.join(", ")}.` : ""].filter(Boolean).join("\n");
-  if (!confirm(`Enviar o relatório de comissões por e-mail para:\n${resumo}${avisos ? "\n\n" + avisos : ""}\n\nConfirmar envio?`)) return;
+  if (!confirm(teste ? `TESTE: os relatórios abaixo vão só para o e-mail da Nexus (${NEXUS_EMPRESA.email}), os compradores NÃO recebem:\n${resumo}\n\nEnviar o teste?` : `Enviar o relatório de comissões por e-mail para:\n${resumo}${avisos ? "\n\n" + avisos : ""}\n\nConfirmar envio?`)) return;
   const { data: { session } } = await sb.auth.getSession();
   if (!session) { alert("Sessão expirada, faça login novamente."); return; }
   const logo = "https://painel.nexuscommoditiesms.com.br/logo-nexus.png";
@@ -6294,7 +6294,7 @@ async function enviarRelatorioComissoesCompradores() {
   try {
     const resp = await fetch("/.netlify/functions/enviar-relatorio-comissao-background", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ access_token: session.access_token, relatorios }),
+      body: JSON.stringify({ access_token: session.access_token, relatorios, teste }),
     });
     if (!resp.ok && resp.status !== 202) throw new Error("servidor respondeu " + resp.status);
     alert(`Enviando ${relatorios.length} relatório(s)… Em cerca de 1 minuto aparece em Histórico de envios.`);
