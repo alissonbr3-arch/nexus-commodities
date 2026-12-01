@@ -26,7 +26,8 @@ async function enviar(telefone, caminho, corpo) {
   return false;
 }
 
-export async function gerarPdf(url, margem = "0") {
+// "origem" é a URL da página ou { html } com a página já montada.
+export async function gerarPdf(origem, margem = "0") {
   const browser = await puppeteer.launch({
     args: chromium.args, defaultViewport: { width: 1240, height: 1754 },
     executablePath: await chromium.executablePath(), headless: true,
@@ -35,10 +36,14 @@ export async function gerarPdf(url, margem = "0") {
     const page = await browser.newPage();
     // As páginas chamam window.print() ao abrir — no Chrome sem tela isso só atrapalha.
     await page.evaluateOnNewDocument(() => { window.print = () => {}; });
-    const resp = await page.goto(url, { waitUntil: "networkidle0", timeout: 45000 });
-    if (!resp || resp.status() >= 400) {
-      const msg = await page.evaluate(() => document.body?.innerText || "").catch(() => "");
-      throw new Error(msg.trim().slice(0, 200) || `página respondeu ${resp?.status()}`);
+    if (typeof origem === "object" && origem.html != null) {
+      await page.setContent(origem.html, { waitUntil: "networkidle0", timeout: 45000 });
+    } else {
+      const resp = await page.goto(origem, { waitUntil: "networkidle0", timeout: 45000 });
+      if (!resp || resp.status() >= 400) {
+        const msg = await page.evaluate(() => document.body?.innerText || "").catch(() => "");
+        throw new Error(msg.trim().slice(0, 200) || `página respondeu ${resp?.status()}`);
+      }
     }
     // A Confirmação tem largura fixa de 800px (maior que a área útil do A4): no PDF ela ocupa a largura da folha.
     await page.addStyleTag({ content: "body{max-width:none!important;margin:0!important;padding:0 4px!important;box-sizing:border-box}" });

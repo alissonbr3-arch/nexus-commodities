@@ -9,3 +9,7 @@
 [functions."gerar-pdf-background"]
   node_bundler = "esbuild"
   external_node_modules = ["@sparticuz/chromium", "puppeteer-core"]
+
+[functions."enviar-relatorio-comissao-background"]
+  node_bundler = "esbuild"
+  external_node_modules = ["@sparticuz/chromium", "puppeteer-core"]

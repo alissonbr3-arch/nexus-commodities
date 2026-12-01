@@ -1020,7 +1020,7 @@ tr.neg-completo:hover > td { background: rgba(59,130,246,0.14); }
                 </select>
                 <select class="filter" id="comissoesFilterMes"><option value="">Todos os meses</option></select>
               </div>
-              <button class="btn-primary" id="comissoesGerarRelatorioBtn" onclick="gerarRelatorioComissoes()">Gerar relatório</button>
+              <div style="display:flex;gap:8px"><button class="btn-ghost" onclick="enviarRelatorioComissoesCompradores()" title="Manda o relatório em PDF pro e-mail de cada comprador (só as comissões pagas pelo comprador)">Enviar aos compradores</button><button class="btn-primary" id="comissoesGerarRelatorioBtn" onclick="gerarRelatorioComissoes()">Gerar relatório</button></div>
             </div>
             <div class="map-note" style="margin-bottom:8px">Vencimento = dia 10 do mês seguinte ao pagamento da venda pelo comprador. O filtro de mês considera o vencimento.</div>
             <div class="hint" id="comissoesTotalReceber" style="margin-bottom:10px;font-weight:600;color:var(--gold)"></div>
@@ -1241,7 +1241,7 @@ tr.neg-completo:hover > td { background: rgba(59,130,246,0.14); }
             <h3>Comunicações enviadas</h3>
             <div class="hint">E-mails e avisos de WhatsApp disparados pelo app (ou automaticamente), e quem disparou. Mostra os últimos 200 envios.</div>
             <div class="filters-row" style="justify-content:flex-start;margin-bottom:12px">
-              <select class="filter" id="emailLogFilterTipo" onchange="renderEmailLog()"><option value="">Todos os tipos</option><option value="Confirmação (DocuSign)">Confirmação (DocuSign)</option><option value="Confirmação (PDF por e-mail)">Confirmação (PDF por e-mail)</option><option value="Liberação de Embarque">Liberação de Embarque</option><option value="WhatsApp Nova Negociação">WhatsApp Nova Negociação</option><option value="WhatsApp Aviso de Pagamento">WhatsApp Aviso de Pagamento</option><option value="WhatsApp Aviso de Embarque">WhatsApp Aviso de Embarque</option><option value="WhatsApp Relatório Mensal">WhatsApp Relatório Mensal</option><option value="Boleto Comissão (Asaas)">Boleto Comissão (Asaas)</option></select>
+              <select class="filter" id="emailLogFilterTipo" onchange="renderEmailLog()"><option value="">Todos os tipos</option><option value="Confirmação (DocuSign)">Confirmação (DocuSign)</option><option value="Confirmação (PDF por e-mail)">Confirmação (PDF por e-mail)</option><option value="Liberação de Embarque">Liberação de Embarque</option><option value="WhatsApp Nova Negociação">WhatsApp Nova Negociação</option><option value="WhatsApp Aviso de Pagamento">WhatsApp Aviso de Pagamento</option><option value="WhatsApp Aviso de Embarque">WhatsApp Aviso de Embarque</option><option value="WhatsApp Relatório Mensal">WhatsApp Relatório Mensal</option><option value="Boleto Comissão (Asaas)">Boleto Comissão (Asaas)</option><option value="Relatório de Comissões">Relatório de Comissões</option></select>
               <button class="btn-ghost" onclick="loadEmailLogEAtualizar()">Atualizar</button>
             </div>
             <div id="emailLogList"></div>
@@ -6190,15 +6190,8 @@ function renderComissoesPage() {
 // Relatório impresso das comissões a receber, respeitando os filtros ativos na tela (busca por
 // cliente, status, vencimento, mês) — é assim que fica "filtrado por comprador/vendedor": basta
 // buscar o nome do cliente antes de gerar.
-function gerarRelatorioComissoes() {
-  // Com linhas marcadas na lista, o relatório sai só com elas; sem nenhuma marcada, sai a lista toda.
-  const selecionadas = (comissoesListAtual || []).filter(c => comissoesSelecionados.has(c.id));
-  const list = selecionadas.length ? selecionadas : comissoesListAtual;
-  if (!list || list.length === 0) { alert("Nenhuma comissão na lista atual pra gerar relatório."); return; }
-
-  const produtorFiltro = document.getElementById("comissoesFilterProdutor").value;
-  const vendedoresNoRelatorio = [...new Set(list.map(c => c.vendedorNome))];
-  const clienteFiltro = produtorFiltro || (vendedoresNoRelatorio.length === 1 && vendedoresNoRelatorio[0] !== "—" ? vendedoresNoRelatorio[0] : (document.getElementById("comissoesFilterCliente").value || "").trim());
+// HTML do relatório de comissões de uma lista (usado no imprimir e no envio por e-mail aos compradores).
+function htmlRelatorioComissoes(list, clienteFiltro, { imprimir = true, logo = NEXUS_LOGO } = {}) {
   const hoje = new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" });
   const totalValor = list.reduce((s, c) => s + c.valor, 0);
   const recebidas = list.filter(c => c.recebida).length;
@@ -6233,10 +6226,10 @@ function gerarRelatorioComissoes() {
     .watermark { position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 380px; opacity: .07; z-index: -1; pointer-events: none; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
     @media print { body { margin: 0; } @page { size: A4 landscape; } }
   </style></head><body>
-  <img class="watermark" src="${NEXUS_LOGO}">
+  <img class="watermark" src="${logo}">
   <div class="head">
     <div><strong style="font-size:15px">${NEXUS_EMPRESA.nome}</strong><div class="info">${NEXUS_EMPRESA.endereco}<br>${NEXUS_EMPRESA.email} · Tel.: ${NEXUS_EMPRESA.telefone}</div></div>
-    <img src="${NEXUS_LOGO}" style="height:54px">
+    <img src="${logo}" style="height:54px">
   </div>
   <h1>RELATÓRIO DE COMISSÕES</h1>
   <div class="sub">${clienteFiltro ? clienteFiltro : "Todos os clientes"} — emitido em ${hoje}</div>
@@ -6249,11 +6242,64 @@ function gerarRelatorioComissoes() {
     <div class="item"><span>Valor total</span><b>${fmtMoney(totalValor)}</b></div>
     <div class="item"><span>Recebidas</span><b>${recebidas} de ${list.length}</b></div>
   </div>
-  <script>window.onload = () => setTimeout(() => window.print(), 300);<\/script>
+  ${imprimir ? `<script>window.onload = () => setTimeout(() => window.print(), 300);<\/script>` : ""}
   </body></html>`;
+  return html;
+}
+function gerarRelatorioComissoes() {
+  // Com linhas marcadas na lista, o relatório sai só com elas; sem nenhuma marcada, sai a lista toda.
+  const selecionadas = (comissoesListAtual || []).filter(c => comissoesSelecionados.has(c.id));
+  const list = selecionadas.length ? selecionadas : comissoesListAtual;
+  if (!list || list.length === 0) { alert("Nenhuma comissão na lista atual pra gerar relatório."); return; }
+
+  const produtorFiltro = document.getElementById("comissoesFilterProdutor").value;
+  const vendedoresNoRelatorio = [...new Set(list.map(c => c.vendedorNome))];
+  const clienteFiltro = produtorFiltro || (vendedoresNoRelatorio.length === 1 && vendedoresNoRelatorio[0] !== "—" ? vendedoresNoRelatorio[0] : (document.getElementById("comissoesFilterCliente").value || "").trim());
+  const html = htmlRelatorioComissoes(list, clienteFiltro);
   const win = window.open("", "_blank");
   if (!win) { alert("Habilite pop-ups para gerar o relatório."); return; }
   win.document.open(); win.document.write(html); win.document.close();
+}
+// Manda o relatório de comissões, em PDF, por e-mail a cada comprador da lista atual (ou das linhas
+// marcadas): só as comissões pagas pelo comprador, um relatório por comprador, pros e-mails do
+// cadastro dele (principal + extras). O PDF é montado no servidor (Chrome sem tela) e o envio
+// aparece no Histórico de envios.
+async function enviarRelatorioComissoesCompradores() {
+  const selecionadas = (comissoesListAtual || []).filter(c => comissoesSelecionados.has(c.id));
+  const list = (selecionadas.length ? selecionadas : comissoesListAtual) || [];
+  const doComprador = list.filter(c => c.pagador === "Comprador" && c.negocio.cliente_id);
+  if (!doComprador.length) { alert("Nenhuma comissão paga pelo comprador na lista atual."); return; }
+  const grupos = {};
+  doComprador.forEach(c => { (grupos[c.negocio.cliente_id] = grupos[c.negocio.cliente_id] || []).push(c); });
+  const semEmail = [], envios = [];
+  for (const [clienteId, linhas] of Object.entries(grupos)) {
+    const cad = data.cadastros.find(x => x.id === clienteId);
+    const emails = [cad?.email, ...(cad?.emails_extra || [])].filter(Boolean);
+    if (!emails.length) { semEmail.push(cad?.nome || linhas[0].compradorNome); continue; }
+    envios.push({ cad, emails, linhas });
+  }
+  if (!envios.length) { alert(`Nenhum desses compradores tem e-mail cadastrado:\n- ${semEmail.join("\n- ")}`); return; }
+  const fora = list.length - doComprador.length;
+  const resumo = envios.map(e => `- ${e.cad.nome}: ${e.linhas.length} comissão(ões), ${fmtMoney(e.linhas.reduce((s, c) => s + c.valor, 0))} → ${e.emails.join(", ")}`).join("\n");
+  const avisos = [fora ? `${fora} comissão(ões) paga(s) pelo vendedor ficam de fora.` : "", semEmail.length ? `Sem e-mail cadastrado (não vai): ${semEmail.join(", ")}.` : ""].filter(Boolean).join("\n");
+  if (!confirm(`Enviar o relatório de comissões por e-mail para:\n${resumo}${avisos ? "\n\n" + avisos : ""}\n\nConfirmar envio?`)) return;
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { alert("Sessão expirada, faça login novamente."); return; }
+  const logo = "https://painel.nexuscommoditiesms.com.br/logo-nexus.png";
+  const relatorios = envios.map(e => ({
+    cliente_id: e.cad.id, negocio_ids: e.linhas.map(c => c.id),
+    total: e.linhas.reduce((s, c) => s + c.valor, 0), qtd: e.linhas.length,
+    html: htmlRelatorioComissoes(e.linhas, e.cad.nome, { imprimir: false, logo }),
+  }));
+  try {
+    const resp = await fetch("/.netlify/functions/enviar-relatorio-comissao-background", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ access_token: session.access_token, relatorios }),
+    });
+    if (!resp.ok && resp.status !== 202) throw new Error("servidor respondeu " + resp.status);
+    alert(`Enviando ${relatorios.length} relatório(s)… Em cerca de 1 minuto aparece em Histórico de envios.`);
+    setTimeout(() => { if (emailLogCarregado) loadEmailLogEAtualizar(); }, 60000);
+  } catch (e) { alert("Erro ao enviar: " + e.message); }
 }
 // ---------------- NOTA FISCAL DA COMISSÃO ----------------
 // A nota é emitida à mão no Emissor Nacional (login e senha — sem certificado digital, então não
