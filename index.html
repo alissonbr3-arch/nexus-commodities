@@ -891,6 +891,7 @@ tr.neg-completo:hover > td { background: rgba(59,130,246,0.14); }
             <th data-sort="data">Data</th><th data-sort="data_pagamento">Data Pgto</th><th data-sort="status">Status</th><th>Checklist</th><th></th>
           </tr></thead>
           <tbody id="negociosBody"></tbody>
+          <tfoot id="negociosFoot"></tfoot>
         </table>
       </div>
 
@@ -3490,7 +3491,30 @@ function renderNegocios() {
     list.map(n => `<tr${NEGOCIO_CHECKLIST_ITENS.every(it => negocioCheckFeito(n, it.campo)) ? ' class="neg-completo"' : ''}><td>${n.grao}${n.safra ? `<br><span style="font-size:10.5px;color:var(--ink-soft)">${n.safra}</span>` : ""}</td><td>${n.numero_contrato || "—"}</td><td>${n.vendedorNome}</td><td>${n.compradorNome}</td><td>${fmtNum(n.quantidade)}</td><td>R$ ${n.precoLiquido.toFixed(2)}</td><td>${fmtMoney(n.comissao)}</td><td>${fmtDate(n.data)}</td><td>${fmtDate(n.data_pagamento)}${n.pagamento_dias_apos_entrega != null ? `<br><span style="font-size:10.5px;color:var(--ink-soft)">${n.pagamento_dias_apos_entrega}d após recebimento${cargasDoNegocio(n).length ? " · " + cargasDoNegocio(n).length + " carga(s)" : ""}</span>` : ""}</td><td><span class="badge ${badgeClass(n.status)}">${n.status}</span></td>
       <td>${negocioChecklistHtml(n)}</td>
       <td>${n.produtor_id && n.cliente_id ? `<button class="btn-edit-text" onclick="gerarConfirmacao('${n.id}')">Confirmação</button><button class="btn-edit-text" title="Enviar PDF por e-mail" onclick="enviarConfirmacaoPdfEmail('${n.id}')">&#128196;</button><button class="btn-edit-text" title="Avisar produtor no WhatsApp" onclick="enviarWhatsappNegocio('${n.id}')">&#128242;</button>` : ""}<button class="btn-edit-text" onclick="openNegocioModal('${n.id}')">Editar</button><button class="btn-danger-text" onclick="excluirNegocio('${n.id}')">Excluir</button></td></tr>`).join("");
+  renderNegociosTotais(list);
   renderDashboard(); renderFinanceiro();
+}
+// Linha de totais no fim da tabela de Negociações (respeita os filtros). Preço médio só aparece
+// com um grão e uma safra na lista — preço médio nunca mistura grão nem safra.
+function renderNegociosTotais(list) {
+  const foot = document.getElementById("negociosFoot");
+  if (!foot) return;
+  if (!list.length) { foot.innerHTML = ""; return; }
+  const qtd = list.reduce((s, n) => s + Number(n.quantidade || 0), 0);
+  const valorLiq = list.reduce((s, n) => s + Number(n.quantidade || 0) * Number(n.precoLiquido || 0), 0);
+  const comissao = list.reduce((s, n) => s + Number(n.comissao || 0), 0);
+  const graos = new Set(list.map(n => n.grao)), safras = new Set(list.map(n => n.safra || ""));
+  const umGraoSafra = graos.size === 1 && safras.size === 1;
+  const medio = umGraoSafra && qtd ? valorLiq / qtd : null;
+  const sub = t => `<br><span style="font-size:10.5px;color:var(--ink-soft);font-weight:400">${t}</span>`;
+  // Com grãos diferentes, mostra o volume de cada um embaixo do total.
+  const porGrao = graos.size > 1 ? [...graos].map(g => `${g}: ${fmtNum(list.filter(n => n.grao === g).reduce((s, n) => s + Number(n.quantidade || 0), 0))}`).join(" · ") : "";
+  foot.innerHTML = `<tr style="font-weight:700;border-top:2px solid var(--gold)">
+    <td>Total</td><td>${list.length} negócio${list.length === 1 ? "" : "s"}</td><td></td><td></td>
+    <td>${fmtNum(qtd)}${porGrao ? sub(porGrao) : ""}</td>
+    <td>${medio != null ? `Média R$ ${medio.toFixed(2)}` : `<span style="font-weight:400;color:var(--ink-soft)" title="Filtre um grão e uma safra para ver o preço médio">Média: filtre grão e safra</span>`}${sub("Valor líquido " + fmtMoney(valorLiq))}</td>
+    <td>${fmtMoney(comissao)}${qtd ? sub(`média R$ ${(comissao / qtd).toFixed(2)}/sc`) : ""}</td>
+    <td colspan="5"></td></tr>`;
 }
 document.getElementById("negSearch").addEventListener("input", renderNegocios);
 document.getElementById("negFilterStatus").addEventListener("change", renderNegocios);
