@@ -3490,7 +3490,7 @@ function renderNegocios() {
   body.innerHTML = list.length === 0 ? `<tr class="empty-row"><td colspan="12">Nenhuma negociação encontrada.</td></tr>` :
     list.map(n => `<tr${NEGOCIO_CHECKLIST_ITENS.every(it => negocioCheckFeito(n, it.campo)) ? ' class="neg-completo"' : ''}><td>${n.grao}${n.safra ? `<br><span style="font-size:10.5px;color:var(--ink-soft)">${n.safra}</span>` : ""}</td><td>${n.numero_contrato || "—"}</td><td>${n.vendedorNome}</td><td>${n.compradorNome}</td><td>${fmtNum(n.quantidade)}</td><td>R$ ${n.precoLiquido.toFixed(2)}</td><td>${fmtMoney(n.comissao)}</td><td>${fmtDate(n.data)}</td><td>${fmtDate(n.data_pagamento)}${n.pagamento_dias_apos_entrega != null ? `<br><span style="font-size:10.5px;color:var(--ink-soft)">${n.pagamento_dias_apos_entrega}d após recebimento${cargasDoNegocio(n).length ? " · " + cargasDoNegocio(n).length + " carga(s)" : ""}</span>` : ""}</td><td><span class="badge ${badgeClass(n.status)}">${n.status}</span></td>
       <td>${negocioChecklistHtml(n)}</td>
-      <td>${n.produtor_id && n.cliente_id ? `<button class="btn-edit-text" onclick="gerarConfirmacao('${n.id}')">Confirmação</button><button class="btn-edit-text" title="Enviar PDF por e-mail" onclick="enviarConfirmacaoPdfEmail('${n.id}')">&#128196;</button><button class="btn-edit-text" title="Avisar produtor no WhatsApp" onclick="enviarWhatsappNegocio('${n.id}')">&#128242;</button>` : ""}<button class="btn-edit-text" onclick="openNegocioModal('${n.id}')">Editar</button><button class="btn-danger-text" onclick="excluirNegocio('${n.id}')">Excluir</button></td></tr>`).join("");
+      <td>${n.produtor_id && n.cliente_id ? `<button class="btn-edit-text" onclick="gerarConfirmacao('${n.id}')">Confirmação</button><button class="btn-edit-text" title="Enviar PDF por e-mail" onclick="enviarConfirmacaoPdfEmail('${n.id}')">&#128196;</button><button class="btn-edit-text" title="Avisar produtor no WhatsApp" onclick="enviarWhatsappNegocio('${n.id}')">&#128242;</button>` : ""}<button class="btn-edit-text" onclick="openNegocioModal('${n.id}')">Editar</button><button class="btn-edit-text" title="Criar uma negociação nova com os mesmos dados (pra alterar e gerar outra confirmação)" onclick="clonarNegocio('${n.id}')">Clonar</button><button class="btn-danger-text" onclick="excluirNegocio('${n.id}')">Excluir</button></td></tr>`).join("");
   renderNegociosTotais(list);
   renderDashboard(); renderFinanceiro();
 }
@@ -3659,8 +3659,18 @@ function removerPagamentoExtra(i) {
 function atualizarPagamentoExtra(i, campo, valor) {
   negocioPagamentosExtra[i][campo] = valor;
 }
-function openNegocioModal(id) {
-  const item = id ? data.negocios.find(n => n.id === id) : { grao: "", contraparte: "", cliente_id: "", produtor_id: "", fazenda_id: "", corretor_id: currentUserId, quantidade: "", preco: "", comissao: "", comissao_saca: "", data: "", status: "Negociação", obs: "", numero_contrato: sugerirNumeroContrato(), safra: "", modalidade: "FOB", local_origem: "", data_inicio_embarque: "", data_fim_embarque: "", data_pagamento: "" };
+// Clonar: abre uma negociação NOVA já preenchida com os dados de outra (comprador, produtor,
+// fazenda, preço, comissão, embarque, pagamento...), com número de contrato novo e data de hoje.
+function clonarNegocio(id) {
+  const origem = data.negocios.find(n => n.id === id);
+  if (origem) openNegocioModal(null, origem);
+}
+function openNegocioModal(id, clonarDe = null) {
+  const item = id ? data.negocios.find(n => n.id === id) : clonarDe ? {
+    ...clonarDe, id: undefined, embarque_finalizado_em: null, numero_contrato: sugerirNumeroContrato(), data: todayISO(), corretor_id: clonarDe.corretor_id || currentUserId,
+    status: clonarDe.status === "Finalizado" ? "Fechado" : clonarDe.status,
+    pagamentos_extra: (clonarDe.pagamentos_extra || []).map(({ pago, aviso_enviado, ...p }) => p),
+  } : { grao: "", contraparte: "", cliente_id: "", produtor_id: "", fazenda_id: "", corretor_id: currentUserId, quantidade: "", preco: "", comissao: "", comissao_saca: "", data: "", status: "Negociação", obs: "", numero_contrato: sugerirNumeroContrato(), safra: "", modalidade: "FOB", local_origem: "", data_inicio_embarque: "", data_fim_embarque: "", data_pagamento: "" };
   negocioPagamentosExtra = item.pagamentos_extra ? item.pagamentos_extra.map(p => ({ ...p, data_original: p.data })) : []; // data_original: se mudar a data da parcela, o aviso de WhatsApp sai de novo
   const isOutro = !item.cliente_id && !!item.contraparte;
   const compradorOptions = data.cadastros.filter(c => c.tipo === "Comprador").map(c => `<option value="${c.id}" ${item.cliente_id===c.id?"selected":""}>${c.nome}</option>`).join("");
@@ -3668,7 +3678,7 @@ function openNegocioModal(id) {
   const corretorOptions = data.equipe.map(e => `<option value="${e.user_id}" ${item.corretor_id===e.user_id?"selected":""}>${e.nome}</option>`).join("");
   document.getElementById("modalContent").className = "modal modal-wide";
   document.getElementById("modalContent").innerHTML = `
-    <h3>${id ? "Editar negociação" : "Nova negociação"}</h3>
+    <h3>${id ? "Editar negociação" : clonarDe ? `Nova negociação <span style="font-weight:400;font-size:13px;color:var(--ink-soft)">— cópia do ${escapeHtml(clonarDe.numero_contrato || "contrato")}, altere o que precisar e salve</span>` : "Nova negociação"}</h3>
     <div class="field-row"><div class="field"><label>Grão</label><select id="f_grao">${GRAOS.map(g => `<option ${item.grao===g?"selected":""}>${g}</option>`).join("")}</select></div><div class="field"><label>Nº contrato</label><input type="text" id="f_numeroContrato" value="${item.numero_contrato||""}"></div></div>
     <div class="field-row"><div class="field"><label>Safra</label><select id="f_safra">${SAFRAS.map(s => `<option ${item.safra===s?"selected":""}>${s}</option>`).join("")}</select></div><div class="field"><label>Corretor responsável</label><select id="f_corretorSelect">${corretorOptions}</select></div></div>
     <div class="field"><label>Comprador</label>
