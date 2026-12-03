@@ -3,8 +3,19 @@
 // página num Chrome sem tela e "imprimindo" em PDF, e manda o arquivo no WhatsApp pela Z-API.
 // Chamada pela assistente do WhatsApp (assistente-whatsapp-background) com o segredo do webhook.
 // Background (até 15 min) porque o Chrome leva alguns segundos pra abrir.
-import chromium from "@sparticuz/chromium";
-import puppeteer from "puppeteer-core";
+// O @sparticuz/chromium só descompacta as bibliotecas do sistema (libnspr4 etc.) quando reconhece o
+// runtime como Node 20/22 na AWS. A Netlify passou a rodar Node mais novo (ex.: nodejs24.x) e aí o
+// Chrome não abre ("libnspr4.so: cannot open shared object file"). Então marcamos o runtime como
+// 22.x ANTES de carregar o pacote (por isso os imports são dinâmicos) — o sistema é o mesmo AL2023.
+let libs;
+async function carregarChromium() {
+  if (libs) return libs;
+  const rt = process.env.AWS_LAMBDA_JS_RUNTIME || "", ex = process.env.AWS_EXECUTION_ENV || "";
+  console.log("runtime:", rt || "-", ex || "-", process.version);
+  if (process.env.AWS_LAMBDA_FUNCTION_NAME && !/(20|22)\.x/.test(rt + ex)) process.env.AWS_LAMBDA_JS_RUNTIME = "nodejs22.x";
+  const [{ default: chromium }, { default: puppeteer }] = await Promise.all([import("@sparticuz/chromium"), import("puppeteer-core")]);
+  return (libs = { chromium, puppeteer });
+}
 
 const BASE = "https://painel.nexuscommoditiesms.com.br/.netlify/functions";
 
@@ -28,6 +39,7 @@ async function enviar(telefone, caminho, corpo) {
 
 // "origem" é a URL da página ou { html } com a página já montada.
 export async function gerarPdf(origem, margem = "0") {
+  const { chromium, puppeteer } = await carregarChromium();
   const browser = await puppeteer.launch({
     args: chromium.args, defaultViewport: { width: 1240, height: 1754 },
     executablePath: await chromium.executablePath(), headless: true,
