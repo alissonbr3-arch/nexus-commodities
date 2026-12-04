@@ -7,12 +7,16 @@
 // runtime como Node 20/22 na AWS. A Netlify passou a rodar Node mais novo (ex.: nodejs24.x) e aí o
 // Chrome não abre ("libnspr4.so: cannot open shared object file"). Então marcamos o runtime como
 // 22.x ANTES de carregar o pacote (por isso os imports são dinâmicos) — o sistema é o mesmo AL2023.
+import { existsSync, rmSync } from "node:fs";
+
+// No servidor (Linux da Netlify/AWS); no Mac, em teste local, não mexe em nada.
+const NO_SERVIDOR = process.platform === "linux";
 let libs;
 async function carregarChromium() {
   if (libs) return libs;
   const rt = process.env.AWS_LAMBDA_JS_RUNTIME || "", ex = process.env.AWS_EXECUTION_ENV || "";
   console.log("runtime:", rt || "-", ex || "-", process.version);
-  if (process.env.AWS_LAMBDA_FUNCTION_NAME && !/(20|22)\.x/.test(rt + ex)) process.env.AWS_LAMBDA_JS_RUNTIME = "nodejs22.x";
+  if (NO_SERVIDOR && !/(20|22)\.x/.test(rt + ex)) process.env.AWS_LAMBDA_JS_RUNTIME = "nodejs22.x";
   const [{ default: chromium }, { default: puppeteer }] = await Promise.all([import("@sparticuz/chromium"), import("puppeteer-core")]);
   return (libs = { chromium, puppeteer });
 }
@@ -38,12 +42,36 @@ async function enviar(telefone, caminho, corpo) {
 }
 
 // "origem" é a URL da página ou { html } com a página já montada.
-export async function gerarPdf(origem, margem = "0") {
+// O pacote só descompacta tudo na 1ª vez: se /tmp/chromium já existe ele pula, inclusive as
+// bibliotecas (/tmp/al2023/lib). Se uma execução anterior foi cortada no meio, fica o Chrome sem
+// as bibliotecas e TODA chamada seguinte nessa máquina falha com "libnspr4.so". Por isso: confere
+// as bibliotecas, apaga e descompacta de novo quando faltam, e tenta abrir uma segunda vez.
+const LIBS = "/tmp/al2023/lib";
+function limparTmp() {
+  for (const d of ["/tmp/chromium", "/tmp/al2023"]) { try { rmSync(d, { recursive: true, force: true }); } catch {} }
+}
+async function abrirChrome() {
   const { chromium, puppeteer } = await carregarChromium();
-  const browser = await puppeteer.launch({
+  if (NO_SERVIDOR) {
+    if (existsSync("/tmp/chromium") && !existsSync(LIBS + "/libnspr4.so")) { console.log("Chrome sem bibliotecas: descompactando de novo"); limparTmp(); }
+    const ld = process.env.LD_LIBRARY_PATH || "";
+    if (!ld.split(":").includes(LIBS)) process.env.LD_LIBRARY_PATH = ld ? `${LIBS}:${ld}` : LIBS;
+    process.env.FONTCONFIG_PATH ??= "/tmp/fonts";
+  }
+  const abrir = async () => puppeteer.launch({
     args: chromium.args, defaultViewport: { width: 1240, height: 1754 },
-    executablePath: await chromium.executablePath(), headless: true,
+    executablePath: await chromium.executablePath(), headless: true, env: { ...process.env },
   });
+  try { return await abrir(); }
+  catch (e) {
+    console.log("Chrome não abriu, limpando e tentando de novo:", String(e.message || e).slice(0, 200));
+    limparTmp();
+    return await abrir();
+  }
+}
+
+export async function gerarPdf(origem, margem = "0") {
+  const browser = await abrirChrome();
   try {
     const page = await browser.newPage();
     // As páginas chamam window.print() ao abrir — no Chrome sem tela isso só atrapalha.
