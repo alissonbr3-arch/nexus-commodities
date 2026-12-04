@@ -549,6 +549,7 @@ tr.neg-completo:hover > td { background: rgba(59,130,246,0.14); }
               </div>
             </div>
             <div class="chart-wrap" style="height:300px"><canvas id="evolucaoVendasChart"></canvas></div>
+            <div id="evolucaoRitmo" style="margin-top:14px"></div>
           </div>
           <div class="panel-card" id="minhaMetaPanel" style="display:none;margin-bottom:18px"></div>
           <div class="panel-card" id="feedbackMensalPanel" style="display:none;margin-bottom:18px"></div>
@@ -2531,6 +2532,7 @@ function renderEvolucaoVendas() {
   const fmt = v => metrica === "comissao" ? fmtMoney(v) : fmtNum(Math.round(v)) + (metrica === "sc" ? " sc" : "");
   const rotulo = p => porSemana ? p.slice(8, 10) + "/" + p.slice(5, 7) : new Date(+p.slice(0, 4), +p.slice(5, 7) - 1, 1).toLocaleDateString("pt-BR", { month: "short", year: "2-digit" });
   const extra = ["#c0574a", "#8b6fc0", "#c07f4a", "#7a8a99"];
+  renderRitmo100mil(negs, primeiro, hoje);
   document.getElementById("evolucaoHint").textContent = `${negs.length} negócios desde ${fmtDate(primeiro)} · total ${fmt(acumulado[acumulado.length - 1] || 0)}`;
   evolucaoVendasChart = new Chart(canvas, {
     data: { labels: periodos.map(rotulo), datasets: [
@@ -2544,6 +2546,33 @@ function renderEvolucaoVendas() {
         y: { stacked: true, beginAtZero: true, grid: { color: chartGridColor }, ticks: { color: chartTickColor, callback: v => metrica === "comissao" ? "R$ " + fmtNum(v) : fmtNum(v) }, title: { display: true, text: "No período", color: chartTickColor } },
         y2: { position: "right", beginAtZero: true, grid: { display: false }, ticks: { color: chartTickColor, callback: v => metrica === "comissao" ? "R$ " + fmtNum(v) : fmtNum(v) }, title: { display: true, text: "Acumulado", color: chartTickColor } },
       } } });
+}
+
+// Ritmo de vendas: quanto tempo leva, em média, pra vender 100.000 sacas (do primeiro negócio
+// até hoje) e em que data cada marco de 100 mil sacas foi atingido.
+function renderRitmo100mil(negs, primeiro, hoje) {
+  const el = document.getElementById("evolucaoRitmo"); if (!el) return;
+  const dia = s => { const [y, m, d] = s.split("-").map(Number); return Date.UTC(y, m - 1, d) / 86400000; };
+  const ordenados = [...negs].sort((a, b) => a.data.localeCompare(b.data));
+  const total = ordenados.reduce((s, n) => s + Number(n.quantidade || 0), 0);
+  const dias = Math.max(1, dia(hoje) - dia(primeiro) + 1);
+  if (!total) { el.innerHTML = ""; return; }
+  const diasPor100 = dias / (total / 100000);
+  const scPorDia = total / dias;
+  const marcos = []; let acc = 0, alvo = 100000, anterior = primeiro;
+  for (const n of ordenados) {
+    acc += Number(n.quantidade || 0);
+    while (acc >= alvo) { marcos.push({ alvo, data: n.data, dias: dia(n.data) - dia(anterior) + (marcos.length ? 0 : 1) }); anterior = n.data; alvo += 100000; }
+  }
+  const falta = alvo - acc, previsao = new Date(Date.now() + (falta / scPorDia) * 86400000);
+  const chip = (t, v) => `<div style="padding:8px 12px;border:1px solid var(--border);border-radius:8px"><div style="font-size:11px;color:var(--ink-soft)">${t}</div><div style="font-size:16px;font-weight:700">${v}</div></div>`;
+  el.innerHTML = `<div style="display:flex;gap:10px;flex-wrap:wrap">
+      ${chip("Tempo médio para vender 100.000 sc", `${diasPor100.toFixed(1).replace(".", ",")} dias`)}
+      ${chip("Ritmo médio", `${fmtNum(Math.round(scPorDia))} sc/dia · ${fmtNum(Math.round(scPorDia * 30))} sc/mês`)}
+      ${chip(`Próximo marco: ${fmtNum(alvo)} sc`, `faltam ${fmtNum(Math.round(falta))} sc · previsão ${previsao.toLocaleDateString("pt-BR")}`)}
+    </div>
+    ${marcos.length ? `<div class="hint" style="margin-top:8px">Marcos: ${marcos.map(m => `<b>${fmtNum(m.alvo / 1000)} mil</b> em ${fmtDate(m.data)} (${m.dias} dias)`).join(" · ")}</div>` : ""}
+    <div class="hint" style="margin-top:4px">${fmtNum(Math.round(total))} sc em ${dias} dias, de ${fmtDate(primeiro)} até hoje.</div>`;
 }
 
 const CHART_PALETTE = ["#d9ab34", "#4a8bb0", "#6fa348", "#c0574a", "#8b6fc0", "#c07f4a"];
