@@ -540,6 +540,16 @@ tr.neg-completo:hover > td { background: rgba(59,130,246,0.14); }
             <button class="period-btn" data-period="total">Total</button>
           </div>
           <div class="cards" id="dashCards"></div>
+          <div class="panel-card" style="margin-bottom:18px">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+              <div><h3>Evolução das vendas</h3><div class="hint" id="evolucaoHint">Negócios pela data do fechamento, desde o primeiro</div></div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <select class="filter" id="evolucaoMetrica" onchange="renderEvolucaoVendas()"><option value="sc">Sacas</option><option value="comissao">Comissão (R$)</option><option value="qtd">Nº de negócios</option></select>
+                <select class="filter" id="evolucaoPeriodo" onchange="renderEvolucaoVendas()"><option value="mes">Por mês</option><option value="semana">Por semana</option></select>
+              </div>
+            </div>
+            <div class="chart-wrap" style="height:300px"><canvas id="evolucaoVendasChart"></canvas></div>
+          </div>
           <div class="panel-card" id="minhaMetaPanel" style="display:none;margin-bottom:18px"></div>
           <div class="panel-card" id="feedbackMensalPanel" style="display:none;margin-bottom:18px"></div>
           <div class="grid-2">
@@ -2173,7 +2183,7 @@ function renderDashboard() {
     <div class="card"><div class="top-row"><div class="label">${c.label}</div><div class="ic-badge" style="background:${c.bg};color:${c.color}">${c.ic}</div></div>
     <div class="value ${c.warn ? "alert" : ""}">${c.value}</div>${c.foot ? `<div class="foot">${c.foot}</div>` : ""}</div>`).join("");
   renderCuriosidades(); renderMinhaMeta(); renderOfertadosDash(); renderFeedbackMensal();
-  renderGraoChart(list); renderComissaoChart(); renderDashCompradorChart(list); renderDashCorretorChart(list); renderDashCorretorVolumeChart(list);
+  renderEvolucaoVendas(); renderGraoChart(list); renderComissaoChart(); renderDashCompradorChart(list); renderDashCorretorChart(list); renderDashCorretorVolumeChart(list);
 }
 // ---------------- CURIOSIDADES (desde o primeiro negócio) ----------------
 const NEXUS_INICIO_MERCADO = "2026-07-13"; // data do primeiro negócio gerado
@@ -2490,6 +2500,50 @@ function renderComissaoChart() {
   const totals = months.map(m => data.negocios.filter(n => n.data && n.data.startsWith(m.key)).reduce((s,n) => s + Number(n.quantidade||0), 0));
   const ctx = document.getElementById("comissaoChart"); if (comissaoChart) comissaoChart.destroy();
   comissaoChart = new Chart(ctx, { type: "bar", data: { labels: months.map(m => m.label), datasets: [{ data: totals, backgroundColor: "#d9ab34", borderRadius: 5, maxBarThickness: 36 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, grid: { color: chartGridColor }, ticks: { color: chartTickColor } }, x: { grid: { display: false }, ticks: { color: chartTickColor } } } } });
+}
+
+// Evolução das vendas: barras por mês (ou semana), separadas por grão, e linha do acumulado
+// (eixo da direita). Usa a data do negócio e todos os negócios (não depende do filtro de período).
+let evolucaoVendasChart = null;
+const COR_GRAO_EVOLUCAO = { Soja: "#d9ab34", Milho: "#6fa348", Sorgo: "#4a8bb0" };
+function renderEvolucaoVendas() {
+  const canvas = document.getElementById("evolucaoVendasChart");
+  if (!canvas || typeof Chart === "undefined") return;
+  const metrica = document.getElementById("evolucaoMetrica")?.value || "sc";
+  const porSemana = document.getElementById("evolucaoPeriodo")?.value === "semana";
+  const negs = data.negocios.filter(n => n.data);
+  if (evolucaoVendasChart) { evolucaoVendasChart.destroy(); evolucaoVendasChart = null; }
+  if (!negs.length) return;
+  const iso = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const inicioSemana = s => { const [y, m, d] = s.split("-").map(Number); const dt = new Date(y, m - 1, d); dt.setDate(dt.getDate() - ((dt.getDay() + 6) % 7)); return iso(dt); };
+  const chave = s => porSemana ? inicioSemana(s) : s.slice(0, 7);
+  // Todos os períodos do primeiro negócio até hoje (períodos sem venda aparecem zerados).
+  const primeiro = negs.reduce((m, n) => n.data < m ? n.data : m, negs[0].data), hoje = todayISO();
+  const periodos = [];
+  if (porSemana) { const [y, m, d] = inicioSemana(primeiro).split("-").map(Number); for (let dt = new Date(y, m - 1, d); iso(dt) <= hoje; dt.setDate(dt.getDate() + 7)) periodos.push(iso(dt)); }
+  else { let [y, m] = primeiro.slice(0, 7).split("-").map(Number); while (`${y}-${String(m).padStart(2, "0")}` <= hoje.slice(0, 7)) { periodos.push(`${y}-${String(m).padStart(2, "0")}`); m++; if (m > 12) { m = 1; y++; } } }
+  const valor = n => metrica === "sc" ? Number(n.quantidade || 0) : metrica === "comissao" ? Number(n.comissao || 0) : 1;
+  const graos = [...new Set(negs.map(n => n.grao || "—"))].sort((a, b) => (COR_GRAO_EVOLUCAO[b] ? 1 : 0) - (COR_GRAO_EVOLUCAO[a] ? 1 : 0) || a.localeCompare(b));
+  const idx = Object.fromEntries(periodos.map((p, i) => [p, i]));
+  const series = Object.fromEntries(graos.map(g => [g, periodos.map(() => 0)]));
+  negs.forEach(n => { const i = idx[chave(n.data)]; if (i != null) series[n.grao || "—"][i] += valor(n); });
+  let acc = 0; const acumulado = periodos.map((_, i) => (acc += graos.reduce((s, g) => s + series[g][i], 0)));
+  const fmt = v => metrica === "comissao" ? fmtMoney(v) : fmtNum(Math.round(v)) + (metrica === "sc" ? " sc" : "");
+  const rotulo = p => porSemana ? p.slice(8, 10) + "/" + p.slice(5, 7) : new Date(+p.slice(0, 4), +p.slice(5, 7) - 1, 1).toLocaleDateString("pt-BR", { month: "short", year: "2-digit" });
+  const extra = ["#c0574a", "#8b6fc0", "#c07f4a", "#7a8a99"];
+  document.getElementById("evolucaoHint").textContent = `${negs.length} negócios desde ${fmtDate(primeiro)} · total ${fmt(acumulado[acumulado.length - 1] || 0)}`;
+  evolucaoVendasChart = new Chart(canvas, {
+    data: { labels: periodos.map(rotulo), datasets: [
+      ...graos.map((g, k) => ({ type: "bar", label: g, data: series[g], stack: "v", yAxisID: "y", backgroundColor: COR_GRAO_EVOLUCAO[g] || extra[k % extra.length], borderRadius: 3, maxBarThickness: 42 })),
+      { type: "line", label: "Acumulado", data: acumulado, yAxisID: "y2", borderColor: "#888", backgroundColor: "#888", borderWidth: 2, pointRadius: 2, tension: 0.25 },
+    ] },
+    options: { responsive: true, maintainAspectRatio: false, interaction: { mode: "index", intersect: false },
+      plugins: { legend: { position: "bottom", labels: { color: chartTickColor } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${fmt(c.parsed.y)}`, footer: its => { const t = its.filter(i => i.dataset.type === "bar").reduce((s, i) => s + i.parsed.y, 0); return "No período: " + fmt(t); } } } },
+      scales: {
+        x: { stacked: true, grid: { display: false }, ticks: { color: chartTickColor } },
+        y: { stacked: true, beginAtZero: true, grid: { color: chartGridColor }, ticks: { color: chartTickColor, callback: v => metrica === "comissao" ? "R$ " + fmtNum(v) : fmtNum(v) }, title: { display: true, text: "No período", color: chartTickColor } },
+        y2: { position: "right", beginAtZero: true, grid: { display: false }, ticks: { color: chartTickColor, callback: v => metrica === "comissao" ? "R$ " + fmtNum(v) : fmtNum(v) }, title: { display: true, text: "Acumulado", color: chartTickColor } },
+      } } });
 }
 
 const CHART_PALETTE = ["#d9ab34", "#4a8bb0", "#6fa348", "#c0574a", "#8b6fc0", "#c07f4a"];
