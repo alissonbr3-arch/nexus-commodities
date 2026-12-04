@@ -2571,7 +2571,7 @@ function renderRitmo100mil(negs, primeiro, hoje) {
       ${chip("Ritmo médio", `${fmtNum(Math.round(scPorDia))} sc/dia · ${fmtNum(Math.round(scPorDia * 30))} sc/mês`)}
       ${chip(`Próximo marco: ${fmtNum(alvo)} sc`, `faltam ${fmtNum(Math.round(falta))} sc · previsão ${previsao.toLocaleDateString("pt-BR")}`)}
     </div>
-    ${marcos.length ? `<div class="hint" style="margin-top:8px">Marcos: ${marcos.map(m => `<b>${fmtNum(m.alvo / 1000)} mil</b> em ${fmtDate(m.data)} (${m.dias} dias)`).join(" · ")}</div>` : ""}
+    ${marcos.length ? `<div class="hint" style="margin-top:8px">Marcos: ${marcos.map(m => `<b>${m.alvo >= 1000000 ? (m.alvo / 1000000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mi" : fmtNum(m.alvo / 1000) + " mil"}</b> em ${fmtDate(m.data)} (${m.dias} dias)`).join(" · ")}</div>` : ""}
     <div class="hint" style="margin-top:4px">${fmtNum(Math.round(total))} sc em ${dias} dias, de ${fmtDate(primeiro)} até hoje.</div>`;
 }
 
