@@ -3,20 +3,29 @@
 // página num Chrome sem tela e "imprimindo" em PDF, e manda o arquivo no WhatsApp pela Z-API.
 // Chamada pela assistente do WhatsApp (assistente-whatsapp-background) com o segredo do webhook.
 // Background (até 15 min) porque o Chrome leva alguns segundos pra abrir.
-// O @sparticuz/chromium só descompacta as bibliotecas do sistema (libnspr4 etc.) quando reconhece o
-// runtime como Node 20/22 na AWS. A Netlify passou a rodar Node mais novo (ex.: nodejs24.x) e aí o
-// Chrome não abre ("libnspr4.so: cannot open shared object file"). Então marcamos o runtime como
-// 22.x ANTES de carregar o pacote (por isso os imports são dinâmicos) — o sistema é o mesmo AL2023.
-import { existsSync, rmSync } from "node:fs";
+// O @sparticuz/chromium escolhe as bibliotecas do sistema pela versão do Node que a AWS informa:
+// Node 18 = Amazon Linux 2 (pacote al2), Node 20/22 = Amazon Linux 2023 (pacote al2023). A Netlify
+// já rodou esta function nos dois sistemas (e em Node 24, que o pacote não reconhece), e cada vez que
+// mudou o Chrome parou de abrir ("libnspr4.so" / "GLIBC_2.34 not found"). Então olhamos o sistema de
+// verdade (/etc/os-release) e informamos ao pacote a versão que combina, ANTES de carregá-lo (por isso
+// os imports são dinâmicos).
+import { existsSync, rmSync, readFileSync } from "node:fs";
 
 // No servidor (Linux da Netlify/AWS); no Mac, em teste local, não mexe em nada.
 const NO_SERVIDOR = process.platform === "linux";
+let AL2023 = true;
+try { AL2023 = /VERSION_ID="?2023/.test(readFileSync("/etc/os-release", "utf8")); } catch {}
+const LIBS = AL2023 ? "/tmp/al2023/lib" : "/tmp/al2/lib";
+const LIB_TESTE = LIBS + "/libnss3.so";
 let libs;
 async function carregarChromium() {
   if (libs) return libs;
-  const rt = process.env.AWS_LAMBDA_JS_RUNTIME || "", ex = process.env.AWS_EXECUTION_ENV || "";
-  console.log("runtime:", rt || "-", ex || "-", process.version);
-  if (NO_SERVIDOR && !/(20|22)\.x/.test(rt + ex)) process.env.AWS_LAMBDA_JS_RUNTIME = "nodejs22.x";
+  console.log("runtime:", process.env.AWS_EXECUTION_ENV || "-", process.version, AL2023 ? "AL2023" : "AL2");
+  if (NO_SERVIDOR) {
+    const v = AL2023 ? "nodejs22.x" : "nodejs18.x";
+    process.env.AWS_EXECUTION_ENV = "AWS_Lambda_" + v;
+    process.env.AWS_LAMBDA_JS_RUNTIME = v;
+  }
   const [{ default: chromium }, { default: puppeteer }] = await Promise.all([import("@sparticuz/chromium"), import("puppeteer-core")]);
   return (libs = { chromium, puppeteer });
 }
@@ -46,14 +55,13 @@ async function enviar(telefone, caminho, corpo) {
 // bibliotecas (/tmp/al2023/lib). Se uma execução anterior foi cortada no meio, fica o Chrome sem
 // as bibliotecas e TODA chamada seguinte nessa máquina falha com "libnspr4.so". Por isso: confere
 // as bibliotecas, apaga e descompacta de novo quando faltam, e tenta abrir uma segunda vez.
-const LIBS = "/tmp/al2023/lib";
 function limparTmp() {
-  for (const d of ["/tmp/chromium", "/tmp/al2023"]) { try { rmSync(d, { recursive: true, force: true }); } catch {} }
+  for (const d of ["/tmp/chromium", "/tmp/al2023", "/tmp/al2"]) { try { rmSync(d, { recursive: true, force: true }); } catch {} }
 }
 async function abrirChrome() {
   const { chromium, puppeteer } = await carregarChromium();
   if (NO_SERVIDOR) {
-    if (existsSync("/tmp/chromium") && !existsSync(LIBS + "/libnspr4.so")) { console.log("Chrome sem bibliotecas: descompactando de novo"); limparTmp(); }
+    if (existsSync("/tmp/chromium") && !existsSync(LIB_TESTE)) { console.log("Chrome sem bibliotecas: descompactando de novo"); limparTmp(); }
     const ld = process.env.LD_LIBRARY_PATH || "";
     if (!ld.split(":").includes(LIBS)) process.env.LD_LIBRARY_PATH = ld ? `${LIBS}:${ld}` : LIBS;
     process.env.FONTCONFIG_PATH ??= "/tmp/fonts";
