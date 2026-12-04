@@ -3753,7 +3753,7 @@ function pagModoMudou() {
   const info = document.getElementById("f_pagPrevisto"); info.style.display = entrega ? "" : "none";
   if (!entrega) return;
   const dias = Number(document.getElementById("f_pagDias").value), fim = document.getElementById("f_dataFimEmbarque").value;
-  const prev = dataPagamentoPorEntrega({ ...it, data_fim_embarque: fim, pagamento_dias_apos_entrega: dias, pagamento_base: total ? "total" : "carga" }), nCargas = cargasDoNegocio(it).length;
+  const prev = dataPagamentoPorEntrega({ ...it, quantidade: Number(document.getElementById("f_quantidade")?.value || it.quantidade || 0), data_fim_embarque: fim, pagamento_dias_apos_entrega: dias, pagamento_base: total ? "total" : "carga" }), nCargas = cargasDoNegocio(it).length;
   if (total) { info.textContent = `Pagamento único, ${dias} dias depois que o contrato inteiro for entregue. ` + (prev ? `Previsto: ${fmtDate(prev)}${it.embarque_finalizado_em || (nCargas && Number(it.quantidade || 0) - sacasRecebidas(it) <= 0.5) ? "." : " (estimativa pelo fim do embarque; a data acerta sozinha quando o embarque for finalizado)."}` : "Informe a data de fim do embarque pra estimar."); return; }
   info.textContent = `Cada carga é paga ${dias} dias depois de entregue. ` + (nCargas ? `${nCargas} carga(s) já registrada(s); último pagamento previsto: ${fmtDate(prev)}.` : prev ? `Sem cargas registradas ainda — estimativa pelo fim do embarque: ${fmtDate(prev)}. Registre cada carga em Embarques > Cargas.` : "Informe a data de fim do embarque pra estimar, e registre as cargas em Embarques > Cargas.");
 }
@@ -3787,7 +3787,7 @@ async function saveNegocio(id) {
   const pagamentoBase = pagModo === "total" ? "total" : porEntrega ? "carga" : null;
   const diasApos = porEntrega ? Math.max(0, Math.round(n("f_pagDias"))) : null;
   const existente = id ? data.negocios.find(x => x.id === id) : null;
-  const dataPag = porEntrega ? dataPagamentoPorEntrega({ ...(existente || {}), data_fim_embarque: v("f_dataFimEmbarque") || null, pagamento_dias_apos_entrega: diasApos, pagamento_base: pagamentoBase }) : (v("f_dataPagamento") || null);
+  const dataPag = porEntrega ? dataPagamentoPorEntrega({ ...(existente || {}), quantidade: n("f_quantidade"), data_fim_embarque: v("f_dataFimEmbarque") || null, pagamento_dias_apos_entrega: diasApos, pagamento_base: pagamentoBase }) : (v("f_dataPagamento") || null);
   if (porEntrega && !dataPag) { alert("Pra pagar \"dias após a entrega\", informe a data de fim do embarque (ou registre as cargas depois)."); return; }
   const payload = { grao: v("f_grao")||"—", contraparte, cliente_id, produtor_id: produtorVal || null, fazenda_id: v("f_fazendaSelect") || null, corretor_id: v("f_corretorSelect") || null, conta_bancaria: v("f_contaBancaria") || "Principal",
     quantidade: n("f_quantidade"), unidade: "sc", preco: n("f_preco"), preco_liquido: n("f_precoLiquido") || null, comissao: comissaoTotal, comissao_saca: comissaoSaca,
