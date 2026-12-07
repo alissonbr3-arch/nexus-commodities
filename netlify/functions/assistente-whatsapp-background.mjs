@@ -159,6 +159,8 @@ const FERRAMENTAS = [
       banco: { type: "string" }, agencia: { type: "string" }, conta: { type: "string" }, tipo_conta: { type: "string" }, pix: { type: "string" }, titular_conta: { type: "string" } } }, sobrescrever: { type: "boolean" } }, required: ["quem", "dados"] } },
   { name: "enviar_pdf", description: "Gera em PDF e manda aqui no WhatsApp: a Confirmação de Negócio de um contrato (tipo confirmacao + contrato) ou o Relatório de posição de um produtor, com os negócios em aberto, pagamentos e saldos (tipo relatorio + produtor). Por padrão manda pro próprio corretor; com para='produtor' manda direto no WhatsApp do produtor (só depois do corretor confirmar com 'sim'). O PDF chega em alguns segundos, numa mensagem separada.",
     input_schema: { type: "object", properties: { tipo: { type: "string", enum: ["confirmacao", "relatorio"] }, contrato: { type: "string" }, produtor: { type: "string", description: "Nome do produtor (relatório)." }, grupo: { type: "boolean", description: "Relatório de todo o grupo/sócios do produtor num documento só." }, para: { type: "string", enum: ["corretor", "produtor"] } }, required: ["tipo"] } },
+  { name: "enviar_anexos", description: "Manda aqui no WhatsApp (pro próprio corretor) os arquivos já salvos nos anexos dos contratos: comprovantes de pagamento, notas, contratos do comprador, romaneios etc. Informe o contrato OU o produtor (todos os contratos dele) e, se quiser, o tipo de arquivo. Manda no máximo 15 arquivos por vez, cada um numa mensagem.",
+    input_schema: { type: "object", properties: { contrato: { type: "string" }, produtor: { type: "string", description: "Nome do produtor (vendedor): pega os anexos de todos os contratos dele." }, tipo: { type: "string", enum: ["pagamento", "nota", "contrato", "romaneio", "todos"], description: "pagamento = comprovantes (PGTO); nota = NF/NFP/contra nota; contrato = contrato/confirmação; romaneio = romaneio/ticket/liberação; todos = tudo." } } } },
   { name: "salvar_documento_pendente", description: "Salva no Google Drive (pasta do contrato) o documento que o corretor mandou e que ficou esperando o número do contrato. Pode chamar direto quando o corretor disser de qual contrato é (ex.: '141' ou 'sim' confirmando o palpite).",
     input_schema: { type: "object", properties: { documento_id: { type: "string" }, contrato: { type: "string" } }, required: ["documento_id", "contrato"] } },
 ];
@@ -406,6 +408,52 @@ async function executar(nome, input, ctx) {
       if (paraProdutor) await db("nexus_audit_log", { method: "POST", body: JSON.stringify({ tabela: "nexus_cadastros", registro_id: produtorId, acao: "assistente_whatsapp:enviar_pdf", usuario_id: ctx.corretor.user_id, alteracoes: { pdf: descricao, telefone } }) }).catch(() => {});
       return { ok: true, gerando: descricao, enviando_para: paraProdutor ? "produtor" : "corretor", aviso: "O PDF chega em alguns segundos numa mensagem separada." };
     }
+    case "enviar_anexos": {
+      let negs = [];
+      if (input.contrato) { const n = acharNegocio(d, input.contrato); if (!n) return { erro: "Contrato não encontrado." }; negs = [n]; }
+      else {
+        const alvo = norm(input.produtor || "").split(/\s+/).filter(Boolean);
+        if (!alvo.length) return { erro: "Diga o contrato ou o produtor." };
+        const achados = (await db("nexus_cadastros?select=id,nome,apelido,tipo")).filter(c => c.tipo === "Produtor" && alvo.every(w => norm(`${c.nome} ${c.apelido || ""}`).includes(w)));
+        if (!achados.length) return { erro: "Nenhum produtor com esse nome." };
+        if (achados.length > 1) return { erro: "Achei mais de um produtor, pergunte qual.", opcoes: achados.slice(0, 6).map(c => c.nome) };
+        negs = d.negocios.filter(n => n.produtor_id === achados[0].id);
+        if (!negs.length) return { erro: `${achados[0].nome} não tem contratos.` };
+      }
+      const FILTRO = { pagamento: /pgto|pagamento|comprovante|pix|ted|transfer/i, nota: /\bnf|nota|nfp|danfe|contra.?nota/i, contrato: /contrato|confirma/i, romaneio: /romaneio|ticket|libera|pesagem/i };
+      const re = FILTRO[input.tipo] || null;
+      const arquivos = [], semAnexo = [];
+      for (const n of negs) {
+        const lista = await fetch(`${SUPABASE_URL}/storage/v1/object/list/nexus-anexos`, { method: "POST", headers: { ...H(), "Content-Type": "application/json" }, body: JSON.stringify({ prefix: n.id, limit: 100 }) }).then(r => r.json()).catch(() => []);
+        const doContrato = (Array.isArray(lista) ? lista : []).filter(a => a.name && a.id !== null).filter(a => !re || re.test(a.name));
+        if (!doContrato.length) semAnexo.push(n.numero_contrato);
+        doContrato.forEach(a => arquivos.push({ contrato: n.numero_contrato, path: `${n.id}/${a.name}`, nome: a.name.replace(/^\d+_/, "") }));
+      }
+      if (!arquivos.length) return { enviados: 0, contratos_sem_arquivo: semAnexo, aviso: "Nenhum arquivo desse tipo salvo nesses contratos." };
+      const { ZAPI_INSTANCE_ID, ZAPI_TOKEN, ZAPI_CLIENT_TOKEN } = process.env;
+      const MIME = { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic" };
+      const enviados = [], falhas = [];
+      for (const a of arquivos.slice(0, 15)) {
+        try {
+          const arq = await fetch(`${SUPABASE_URL}/storage/v1/object/nexus-anexos/${a.path.split("/").map(encodeURIComponent).join("/")}`, { headers: H() });
+          if (!arq.ok) throw new Error("não baixou (" + arq.status + ")");
+          const buf = Buffer.from(await arq.arrayBuffer());
+          const ext = ((a.nome.match(/\.([a-z0-9]{2,5})$/i) || [])[1] || "pdf").toLowerCase();
+          const mime = MIME[ext] || arq.headers.get("content-type") || "application/octet-stream";
+          let ok = false;
+          for (const phone of [...new Set([ctx.telefone, telefoneEnvio(ctx.telefone)])]) {
+            const r = await fetch(`https://api.z-api.io/instances/${ZAPI_INSTANCE_ID}/token/${ZAPI_TOKEN}/send-document/${ext}`, {
+              method: "POST", headers: { "Content-Type": "application/json", "Client-Token": ZAPI_CLIENT_TOKEN },
+              body: JSON.stringify({ phone, document: `data:${mime};base64,${buf.toString("base64")}`, fileName: a.nome.replace(/\.[a-z0-9]{2,5}$/i, ""), caption: `📎 ${a.contrato} · ${a.nome}` }),
+            }).catch(() => null);
+            const t = r ? await r.text() : "";
+            if (r?.ok && !/error/i.test(t)) { ok = true; break; }
+          }
+          (ok ? enviados : falhas).push(`${a.contrato}: ${a.nome}`);
+        } catch (e) { falhas.push(`${a.contrato}: ${a.nome} (${e.message})`); }
+      }
+      return { enviados: enviados.length, arquivos: enviados, falhas, contratos_sem_arquivo: semAnexo, ficaram_de_fora: Math.max(0, arquivos.length - 15) };
+    }
     case "salvar_documento_pendente": {
       const doc = (await db(`nexus_assistente_docs?id=eq.${encodeURIComponent(input.documento_id)}&telefone=eq.${ctx.telefone}&select=*`))[0];
       if (!doc) return { erro: "Documento pendente não encontrado." };
@@ -444,6 +492,7 @@ Como trabalhar:
 - Documentos: quando o histórico mostrar um documento pendente (com o id) e o corretor disser de qual contrato é (ou "sim" para o palpite), chame salvar_documento_pendente direto e mande o link.
 - Cadastro de produtor: o histórico mostra os dados lidos de cada documento de cadastro (CNH, IE, comprovante de endereço, dados bancários). Quando o corretor pedir para criar o cadastro, junte os dados de todos os documentos daquele produtor, mostre um resumo (nome, CPF/CNPJ, nascimento, IE, fazenda e município, endereço, banco/PIX, telefone se ele informou) e pergunte "Confirma?". Com o "sim", chame criar_cadastro_produtor; se já existir, ofereça completar_cadastro. Pergunte o telefone/WhatsApp do produtor se ninguém informou.
 - PDFs: o corretor pode pedir a Confirmação de um contrato ou o Relatório de um produtor em PDF — use enviar_pdf (manda pra ele mesmo, sem precisar confirmar). Mandar direto pro produtor só depois de dizer pra quem vai e o corretor responder "sim". Depois de chamar, avise curto que o PDF está chegando.
+- Arquivos salvos (comprovantes de pagamento, notas, contratos do comprador, romaneios): use enviar_anexos (manda pro próprio corretor, sem precisar confirmar). Depois diga quantos foram e quais contratos não têm o arquivo.
 - Para criar uma negociação nova, oriente o corretor a mandar a mensagem começando com "Nova negociação" no formato que ele já usa, ou criar pelo painel.
 - Se pedirem algo que você não consegue fazer, diga com franqueza e sugira o caminho no painel (painel.nexuscommoditiesms.com.br).`;
 
