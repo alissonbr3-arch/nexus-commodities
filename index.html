@@ -1209,6 +1209,13 @@ tr.neg-completo:hover > td { background: rgba(59,130,246,0.14); }
               <div id="relProdutorList" style="max-height:200px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:10px"></div>
             </div>
             <div class="field"><label>Safras</label><div id="relSafrasWrap" class="placeholder-box" style="font-size:12px;padding:14px">Selecione um ou mais produtores.</div></div>
+            <div class="field">
+              <label>Negócios</label>
+              <div style="font-size:12.5px">
+                <label style="display:inline-flex;align-items:center;gap:5px;margin-right:14px"><input type="radio" name="relFiltroNegocios" value="todos" checked style="width:auto"> Todos</label>
+                <label style="display:inline-flex;align-items:center;gap:5px" title="Só os contratos com alguma parcela ainda a receber (status A RECEBER ou RECEBIDO PARCIAL)"><input type="radio" name="relFiltroNegocios" value="aberto" style="width:auto"> Só em aberto (a receber)</label>
+              </div>
+            </div>
             <button class="btn-primary" id="relGerarBtn" disabled onclick="gerarRelatorioProdutor()">Gerar relatório</button>
           </div>
         </div>
@@ -7156,6 +7163,14 @@ function atualizarRelSafras() {
   wrap.innerHTML = safras.map(s => `<label style="display:inline-flex;align-items:center;gap:5px;margin-right:14px;margin-bottom:6px;font-size:12.5px"><input type="checkbox" class="rel-safra-chk" value="${s}" checked> ${s}</label>`).join("");
   btn.disabled = false;
 }
+// Marca cada parcela do relatório como recebida: com uma parcela só, vale a baixa do contrato; com várias,
+// recebida se teve baixa nela ou se a data já passou. As de data futura ficam "a receber".
+function marcarParcelasRecebidas(n, parcelas) {
+  const varias = parcelas.length > 1, pagoTotal = negocioPagoTotal(n), flags = negocioParcelasPagamento(n), hojeRel = todayISO();
+  parcelas.forEach((p, i) => { p.recebido = !varias ? pagoTotal : pagoTotal || !!(flags && flags.length === parcelas.length && flags[i].pago) || (!!p.data && p.data < hojeRel); });
+  return parcelas;
+}
+function negocioQuitadoRelatorio(n) { return marcarParcelasRecebidas(n, parcelasRelatorio(n)).every(p => p.recebido); }
 function gerarRelatorioProdutor() {
   const produtores = data.cadastros.filter(c => relProdutoresSelecionados.has(c.id));
   if (produtores.length === 0) return;
@@ -7166,7 +7181,12 @@ function gerarRelatorioProdutor() {
   // Vendas com outras corretoras: entram todas as do produtor, como o saldo (é a posição de comercialização dele).
   const externos = data.externos.filter(x => relProdutoresSelecionados.has(x.cadastro_id));
   if (safraChks.length && safrasSelecionadas.length === 0) { alert("Selecione ao menos uma safra."); return; }
-  const negocios = data.negocios.filter(n => relProdutoresSelecionados.has(n.produtor_id) && safrasSelecionadas.includes(n.safra)).sort((a,b) => (a.data||"").localeCompare(b.data||"") || (a.numero_contrato||"").localeCompare(b.numero_contrato||"", "pt-BR", { numeric: true }));
+  const soAberto = (document.querySelector('input[name="relFiltroNegocios"]:checked') || {}).value === "aberto";
+  const negociosSafra = data.negocios.filter(n => relProdutoresSelecionados.has(n.produtor_id) && safrasSelecionadas.includes(n.safra));
+  // "Em aberto" = mesmo critério da coluna Status do relatório: o contrato ainda tem parcela a receber
+  // (A RECEBER ou RECEBIDO PARCIAL). Parcela conta como recebida se teve baixa ou se a data já passou.
+  const negocios = (soAberto ? negociosSafra.filter(n => !negocioQuitadoRelatorio(n)) : negociosSafra).sort((a,b) => (a.data||"").localeCompare(b.data||"") || (a.numero_contrato||"").localeCompare(b.numero_contrato||"", "pt-BR", { numeric: true }));
+  if (soAberto && negocios.length === 0) { alert("Nenhum negócio em aberto para as safras selecionadas — todos já foram recebidos."); return; }
   if (negocios.length === 0 && saldos.length === 0 && externos.length === 0) { alert("Nenhum negócio encontrado para as safras selecionadas."); return; }
   if (typeof renderRelatorioPosicao !== "function") { alert("Não consegui carregar o modelo do relatório. Recarregue a página e tente de novo."); return; }
 
@@ -7189,11 +7209,10 @@ function gerarRelatorioProdutor() {
       const parcelas = parcelasRelatorio(n), varias = parcelas.length > 1;
       // Cada parcela tem o seu status: recebida se já foi dada baixa nela ou se a data já passou; as de data
       // futura ficam "a receber". O contrato fica RECEBIDO (todas), RECEBIDO PARCIAL (parte) ou A RECEBER.
-      const pagoTotal = negocioPagoTotal(n), flags = negocioParcelasPagamento(n), hojeRel = todayISO();
-      parcelas.forEach((p, i) => { p.recebido = !varias ? pagoTotal : pagoTotal || !!(flags && flags.length === parcelas.length && flags[i].pago) || (!!p.data && p.data < hojeRel); });
+      marcarParcelasRecebidas(n, parcelas);
       const nRec = parcelas.filter(p => p.recebido).length;
       const statusContrato = nRec === parcelas.length ? "RECEBIDO" : nRec > 0 ? "RECEBIDO PARCIAL" : "A RECEBER";
-      parcelas.forEach((p, i) => cronograma.push({ data: p.data, contrato: n.numero_contrato, produtor: nomeCadastro(n.produtor_id), comprador: compradorNome, parcela: varias ? `${i + 1}ª de ${parcelas.length}` : "única", sacas: p.sacas, valor: p.valor, status: p.recebido ? "RECEBIDO" : "A RECEBER", estimativa: !!p.estimativa }));
+      parcelas.forEach((p, i) => (!soAberto || !p.recebido) && cronograma.push({ data: p.data, contrato: n.numero_contrato, produtor: nomeCadastro(n.produtor_id), comprador: compradorNome, parcela: varias ? `${i + 1}ª de ${parcelas.length}` : "única", sacas: p.sacas, valor: p.valor, status: p.recebido ? "RECEBIDO" : "A RECEBER", estimativa: !!p.estimativa }));
       return {
         contrato: n.numero_contrato, data: n.data, produtor: nomeCadastro(n.produtor_id), comprador: compradorNome,
         sacas: Number(n.quantidade || 0), precoLiquido, valorLiquido: liquidoTotal,
@@ -7208,7 +7227,7 @@ function gerarRelatorioProdutor() {
   const fazendaDe = (id) => id ? data.fazendas.find(f => f.id === id) : null;
   const html = renderRelatorioPosicao({
     titulo: (() => { const g = grupoDosSelecionados(); if (!grupo) return "Posição do produtor"; if (!g) return "Posição do grupo"; return /^grupo\b/i.test(g.nome) ? `Posição do ${g.nome}` : `Posição do grupo ${g.nome}`; })(),
-    subtitulo: `Relatório de negócios${safrasSelecionadas.length ? ` · Safra${safrasSelecionadas.length > 1 ? "s" : ""} ${safrasSelecionadas.join(" · ")}` : ""}`,
+    subtitulo: `Relatório de negócios${soAberto ? " em aberto" : ""}${safrasSelecionadas.length ? ` · Safra${safrasSelecionadas.length > 1 ? "s" : ""} ${safrasSelecionadas.join(" · ")}` : ""}`,
     emitidoEm: todayISO(),
     logoUrl: location.origin + "/logo-nexus-escuro.png",
     empresa: NEXUS_EMPRESA,
@@ -7216,8 +7235,8 @@ function gerarRelatorioProdutor() {
     grupos, cronograma,
     saldos: saldosDescontandoVendas(saldos, vendasParaSaldo()).map(({ s, resta, vendido, contratos }) => { const f = fazendaDe(s.fazenda_id); return { armazem: nomeArmazemSaldo(s), ie: f ? f.inscricao_estadual : "", fazenda: f ? f.nome : "", produtor: nomeCadastro(s.produtor_id), grao: s.grao, safra: s.safra, sacas: resta, informado: Number(s.quantidade || 0), vendidoDepois: vendido, contratosDepois: contratos, data: s.data_referencia }; }),
     externos: externos.map(x => ({ corretora: x.corretora_nome || "—", produtor: nomeCadastro(x.cadastro_id), grao: x.grao, safra: x.safra, sacas: Number(x.quantidade || 0), preco: x.preco == null ? null : Number(x.preco), data: x.data_venda })),
-    resumo: negocios.length ? [{ label: "negócios recebidos", valor: `${recebidos} de ${negocios.length}` }] : [],
-    vazioNegocios: "Nenhum negócio nas safras selecionadas.",
+    resumo: soAberto ? [{ label: "negócios em aberto", valor: `${negocios.length} de ${negociosSafra.length}` }] : negocios.length ? [{ label: "negócios recebidos", valor: `${recebidos} de ${negocios.length}` }] : [],
+    vazioNegocios: soAberto ? "Nenhum negócio em aberto nas safras selecionadas." : "Nenhum negócio nas safras selecionadas.",
   });
   const win = window.open("", "_blank");
   if (!win) { alert("Habilite pop-ups para gerar o relatório."); return; }
