@@ -7224,7 +7224,7 @@ function gerarRelatorioProdutor() {
     if (!gruposCultura.has(chave)) gruposCultura.set(chave, { grao: n.grao || "—", safra: n.safra || "", negocios: [] });
     gruposCultura.get(chave).negocios.push(n);
   }
-  // No relatório do comprador o status fala do lado dele (PAGO / A PAGAR) e os valores são brutos (preço do contrato).
+  // No relatório do comprador o status fala do lado dele (PAGO / A PAGAR); os valores são o preço LIVRE (líquido), como no do produtor.
   const ST = comp ? { ok: "PAGO", parcial: "PAGO PARCIAL", aberto: "A PAGAR" } : { ok: "RECEBIDO", parcial: "RECEBIDO PARCIAL", aberto: "A RECEBER" };
   const cronograma = []; // todos os pagamentos (parcela a parcela), em ordem de data
   const grupos = [...gruposCultura.values()].sort((a, b) => a.grao.localeCompare(b.grao, "pt-BR") || a.safra.localeCompare(b.safra, "pt-BR")).map(g => ({
@@ -7235,20 +7235,18 @@ function gerarRelatorioProdutor() {
       const parcelas = parcelasRelatorio(n), varias = parcelas.length > 1;
       const vendedorNome = nomeCadastro(n.produtor_id);
       const parte = comp ? compradorNome : vendedorNome, contraparte = comp ? vendedorNome : compradorNome;
-      const brutoTotal = Number(n.preco || 0) * Number(n.quantidade || 0);
-      const fatorValor = comp ? (liquidoTotal ? brutoTotal / liquidoTotal : 1) : 1;
       // Cada parcela tem o seu status: recebida se já foi dada baixa nela ou se a data já passou; as de data
       // futura ficam "a receber". O contrato fica RECEBIDO (todas), RECEBIDO PARCIAL (parte) ou A RECEBER.
       marcarParcelasRecebidas(n, parcelas);
       const nRec = parcelas.filter(p => p.recebido).length;
       const statusContrato = nRec === parcelas.length ? ST.ok : nRec > 0 ? ST.parcial : ST.aberto;
-      parcelas.forEach((p, i) => (!soAberto || !p.recebido) && cronograma.push({ data: p.data, contrato: n.numero_contrato, produtor: parte, comprador: contraparte, parcela: varias ? `${i + 1}ª de ${parcelas.length}` : "única", sacas: p.sacas, valor: p.valor * fatorValor, status: p.recebido ? ST.ok : ST.aberto, estimativa: !!p.estimativa }));
+      parcelas.forEach((p, i) => (!soAberto || !p.recebido) && cronograma.push({ data: p.data, contrato: n.numero_contrato, produtor: parte, comprador: contraparte, parcela: varias ? `${i + 1}ª de ${parcelas.length}` : "única", sacas: p.sacas, valor: p.valor, status: p.recebido ? ST.ok : ST.aberto, estimativa: !!p.estimativa }));
       return {
         contrato: n.numero_contrato, data: n.data, produtor: parte, comprador: contraparte,
-        sacas: Number(n.quantidade || 0), precoLiquido: comp ? Number(n.preco || 0) : precoLiquido, valorLiquido: comp ? brutoTotal : liquidoTotal,
+        sacas: Number(n.quantidade || 0), precoLiquido, valorLiquido: liquidoTotal,
         pagamento: varias ? `${parcelas.length} parcelas` : fmtDate(parcelas[0].data),
         status: statusContrato, statusDetalhe: statusContrato === ST.parcial ? `${nRec} de ${parcelas.length} parcelas` : "",
-        parcelas: varias ? parcelas.map((p, i) => ({ label: `${i + 1}ª parcela${p.carga ? ` — carga entregue em ${fmtDate(p.carga)}` : ""}${p.estimativa ? " — restante a entregar (estimativa)" : ""}`, sacas: p.sacas, valor: p.valor * fatorValor, data: p.data, status: p.recebido ? ST.ok : ST.aberto })) : [],
+        parcelas: varias ? parcelas.map((p, i) => ({ label: `${i + 1}ª parcela${p.carga ? ` — carga entregue em ${fmtDate(p.carga)}` : ""}${p.estimativa ? " — restante a entregar (estimativa)" : ""}`, sacas: p.sacas, valor: p.valor, data: p.data, status: p.recebido ? ST.ok : ST.aberto })) : [],
       };
     }),
   }));
@@ -7266,7 +7264,7 @@ function gerarRelatorioProdutor() {
     saldos: saldosDescontandoVendas(saldos, vendasParaSaldo()).map(({ s, resta, vendido, contratos }) => { const f = fazendaDe(s.fazenda_id); return { armazem: nomeArmazemSaldo(s), ie: f ? f.inscricao_estadual : "", fazenda: f ? f.nome : "", produtor: nomeCadastro(s.produtor_id), grao: s.grao, safra: s.safra, sacas: resta, informado: Number(s.quantidade || 0), vendidoDepois: vendido, contratosDepois: contratos, data: s.data_referencia }; }),
     externos: externos.map(x => ({ corretora: x.corretora_nome || "—", produtor: nomeCadastro(x.cadastro_id), grao: x.grao, safra: x.safra, sacas: Number(x.quantidade || 0), preco: x.preco == null ? null : Number(x.preco), data: x.data_venda })),
     resumo: soAberto ? [{ label: "negócios em aberto", valor: `${negocios.length} de ${negociosSafra.length}` }] : negocios.length ? [{ label: comp ? "negócios pagos" : "negócios recebidos", valor: `${recebidos} de ${negocios.length}` }] : [],
-    ...(comp ? { rotulos: { parte: "Comprador", contraparte: "Vendedor", preco: "R$/sc", valor: "Valor bruto", sufixoValor: "bruto" }, semBarras: true } : {}),
+    ...(comp ? { rotulos: { parte: "Comprador", contraparte: "Vendedor", preco: "R$/sc livre", valor: "Valor livre", sufixoValor: "livre" }, semBarras: true } : {}),
     vazioNegocios: soAberto ? "Nenhum negócio em aberto nas safras selecionadas." : "Nenhum negócio nas safras selecionadas.",
   });
   const win = window.open("", "_blank");
