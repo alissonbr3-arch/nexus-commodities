@@ -19,6 +19,9 @@
 //   vendidoTotal: [{ grao, safra, sacas }] // opcional: tudo o que já foi vendido com a Nexus (pra barra),
 //                                          // quando as tabelas mostram só parte dos negócios (ex.: em aberto)
 //   tituloCronograma, vazioNegocios      // textos opcionais
+//   rotulos: { parte, contraparte, grupo, preco, valor, sufixoValor } // opcional: troca os rótulos (ex.: relatório
+//            do comprador: parte "Comprador", contraparte "Vendedor", valores brutos em vez de líquidos)
+//   semBarras                            // opcional: esconde a barra vendido x armazém (não faz sentido pro comprador)
 // }
 (function () {
   const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -34,7 +37,7 @@
   const cssStr = (t) => '"' + String(t ?? "").replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/[\r\n]+/g, " ") + '"';
   const pill = (st) => {
     const s = String(st || "").toUpperCase();
-    const cls = s === "RECEBIDO" || s === "PAGO" ? "ok" : s === "RECEBIDO PARCIAL" ? "parcial" : "aberto";
+    const cls = s === "RECEBIDO" || s === "PAGO" ? "ok" : s === "RECEBIDO PARCIAL" || s === "PAGO PARCIAL" ? "parcial" : "aberto";
     return `<span class="pill ${cls}">${esc(s || "—")}</span>`;
   };
 
@@ -45,6 +48,7 @@
     const saldos = m.saldos || [];
     const cronograma = m.cronograma || [];
     const varios = (m.produtores || []).length > 1;
+    const R = Object.assign({ parte: "Produtor", contraparte: "Comprador", grupo: "Grupo", preco: "R$/sc líq.", valor: "Valor líquido", sufixoValor: "líquido" }, m.rotulos || {});
     const todosNegocios = grupos.flatMap(g => g.negocios);
     const volumeTotal = todosNegocios.reduce((s, n) => s + Number(n.sacas || 0), 0);
     const valorTotal = todosNegocios.reduce((s, n) => s + Number(n.valorLiquido || 0), 0);
@@ -104,8 +108,8 @@
           <td class="num mono">${num(n.sacas)}</td><td class="num mono">${num(n.precoLiquido, 2)}</td><td class="num mono">${num(n.valorLiquido, 2)}</td>
           <td class="mono">${n.pagamento ? esc(n.pagamento) : "—"}</td><td>${pill(n.status)}${n.statusDetalhe ? `<div class="det">${esc(n.statusDetalhe)}</div>` : ""}</td></tr>${parcelas}`;
       }).join("");
-      return `<section class="bloco"><h4>${esc(g.grao)} · Safra ${esc(g.safra || "—")} <em>${g.negocios.length} negócio${g.negocios.length === 1 ? "" : "s"} · ${num(vol)} sc · ${money(val)} líquido</em></h4>
-        <table><thead><tr><th>Contrato</th><th>Data</th>${varios ? "<th>Produtor</th>" : ""}<th>Comprador</th><th class="num">Sacas</th><th class="num">R$/sc líq.</th><th class="num">Valor líquido</th><th>Pagamento</th><th></th></tr></thead>
+      return `<section class="bloco"><h4>${esc(g.grao)} · Safra ${esc(g.safra || "—")} <em>${g.negocios.length} negócio${g.negocios.length === 1 ? "" : "s"} · ${num(vol)} sc · ${money(val)} ${esc(R.sufixoValor)}</em></h4>
+        <table><thead><tr><th>Contrato</th><th>Data</th>${varios ? `<th>${esc(R.parte)}</th>` : ""}<th>${esc(R.contraparte)}</th><th class="num">Sacas</th><th class="num">${esc(R.preco)}</th><th class="num">${esc(R.valor)}</th><th>Pagamento</th><th></th></tr></thead>
         <tbody>${linhas}</tbody></table></section>`;
     }).join("");
 
@@ -121,14 +125,14 @@
     // Até 8 pagamentos: saldo e linha do tempo lado a lado. Mais que isso: um embaixo do outro, cada um na largura
     // toda (senão a linha do tempo fica espremida e, no PDF, sobra meia página em branco ao lado dela).
     const blocoCronograma = cronograma.length ? `<section class="bloco"><h4>${esc(m.tituloCronograma || "Pagamentos")} <em>em ordem de data</em></h4>
-      <div class="timeline">${cronograma.map(p => `<div class="${String(p.status || "").toUpperCase() === "RECEBIDO" ? "rec" : "fut"}">
+      <div class="timeline">${cronograma.map(p => `<div class="${["RECEBIDO", "PAGO"].includes(String(p.status || "").toUpperCase()) ? "rec" : "fut"}">
         <span class="d">${data(p.data)}${p.estimativa ? "*" : ""}</span>
         <span>${esc(p.contrato || "—")}${varios ? " · " + esc(p.produtor) : ""}${p.parcela && p.parcela !== "única" ? ` <small>${esc(p.parcela)}</small>` : ""}<br><small>${esc(p.comprador)}</small></span>
         <span class="v">${num(p.valor, 2)}<br>${pill(p.status)}</span></div>`).join("")}</div>
       ${cronograma.some(p => p.estimativa) ? `<div class="obs">* data estimada</div>` : ""}</section>` : "";
 
     const stats = [
-      todosNegocios.length ? `<div class="stat"><b>${moneyCurto(valorTotal)}</b><span>valor líquido em ${todosNegocios.length} negócio${todosNegocios.length === 1 ? "" : "s"}</span></div>` : "",
+      todosNegocios.length ? `<div class="stat"><b>${moneyCurto(valorTotal)}</b><span>valor ${esc(R.sufixoValor)} em ${todosNegocios.length} negócio${todosNegocios.length === 1 ? "" : "s"}</span></div>` : "",
       todosNegocios.length ? `<div class="stat"><b>${num(volumeTotal)} sc</b><span>negociadas com a Nexus</span></div>` : "",
       totalExtSc ? `<div class="stat small"><b>${num(totalExtSc)} sc</b><span>vendidas com outras corretoras</span></div>` : "",
       ...Object.entries(saldoPorGrao).map(([g, q]) => `<div class="stat"><b>${num(Math.round(q))} sc</b><span>de ${esc(String(g).toLowerCase())} ainda em armazém</span></div>`),
@@ -251,14 +255,14 @@
 <div class="sheet">
   <aside>
     <img src="${esc(m.logoUrl)}" alt="${esc(e.nome || "Nexus Commodities")}">
-    <div class="who"><div><div class="lbl">${varios ? "Grupo" : "Produtor"}</div>${produtoresHtml}</div>
+    <div class="who"><div><div class="lbl">${esc(varios ? R.grupo : R.parte)}</div>${produtoresHtml}</div>
     ${cidades.length ? `<div><div class="lbl">Município</div><div class="val">${esc(cidades.join(" · "))}</div></div>` : ""}</div>
     <div class="stats">${stats}</div>
     <div class="empresa"><b>${esc(e.nome || "")}</b>${[e.endereco, e.email, e.telefone].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join("")}<span class="emit">Emitido em ${data(m.emitidoEm)}</span></div>
   </aside>
   <main>
     <div class="title"><h1>${esc(m.titulo)}</h1><span>${esc(m.subtitulo || "")}</span></div>
-    ${barras ? `<div class="bars">${barras}</div>${legendaBarras}` : ""}
+    ${barras && !m.semBarras ? `<div class="bars">${barras}</div>${legendaBarras}` : ""}
     ${tabelasNegocios || `<p class="vazio">${esc(m.vazioNegocios || "Nenhum negócio no período.")}</p>`}
     ${blocoExternos}
     ${blocoSaldos && blocoCronograma && cronograma.length <= 8 ? `<div class="cols"><div>${blocoSaldos}</div><div>${blocoCronograma}</div></div>` : blocoSaldos + blocoCronograma}

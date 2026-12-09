@@ -1190,21 +1190,28 @@ tr.neg-completo:hover > td { background: rgba(59,130,246,0.14); }
       <div class="page" id="page-relatorios">
         <div class="panel-head"><h2>Relatórios</h2></div>
         <div class="subtabs">
-          <button class="rel-subtab-btn active" data-relsubtab="produtor">Por produtor</button>
+          <button class="rel-subtab-btn active" data-relsubtab="produtor">Por produtor / comprador</button>
           <button class="rel-subtab-btn" data-relsubtab="fechamento">Fechamento mensal</button>
           <button class="rel-subtab-btn" data-relsubtab="auditoria">Auditoria</button>
         </div>
 
         <div class="rel-subpage" id="relsub-produtor" style="display:block">
           <div class="panel-card" style="max-width:520px">
-            <h3>Relatório de negócios por produtor</h3>
-            <div class="hint">Pra responder rápido quando o cliente pergunta quais negócios já fez com a Nexus: escolha um ou mais produtores (útil pra grupos que negociam juntos, com CPFs diferentes) e as safras, e gere um relatório com vendas, recebimentos e embarques.</div>
+            <h3>Relatório de negócios por produtor ou comprador</h3>
+            <div class="hint">Pra responder rápido quando o cliente pergunta quais negócios já fez com a Nexus: escolha um ou mais produtores (útil pra grupos que negociam juntos, com CPFs diferentes) ou compradores e as safras, e gere um relatório com vendas, pagamentos e embarques.</div>
             <div class="field">
-              <label>Grupo <span style="font-weight:400;color:var(--ink-soft)">(opcional — marca todos os produtores do grupo)</span></label>
+              <label>Relatório de</label>
+              <div style="font-size:12.5px">
+                <label style="display:inline-flex;align-items:center;gap:5px;margin-right:14px"><input type="radio" name="relTipo" value="Produtor" checked style="width:auto" onchange="setRelTipo(this.value)"> Produtor</label>
+                <label style="display:inline-flex;align-items:center;gap:5px"><input type="radio" name="relTipo" value="Comprador" style="width:auto" onchange="setRelTipo(this.value)"> Comprador</label>
+              </div>
+            </div>
+            <div class="field">
+              <label>Grupo <span style="font-weight:400;color:var(--ink-soft)" id="relGrupoHint">(opcional — marca todos os produtores do grupo)</span></label>
               <select id="relGrupoSelect" onchange="onRelGrupoChange(this.value)"><option value="">— Escolher produtores um a um —</option></select>
             </div>
             <div class="field">
-              <label>Produtor(es)</label>
+              <label id="relParteLabel">Produtor(es)</label>
               <input type="text" class="search-input" id="relProdutorSearch" placeholder="Buscar produtor..." oninput="renderRelProdutorList()" style="width:100%;margin-bottom:6px">
               <div id="relProdutorList" style="max-height:200px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:10px"></div>
             </div>
@@ -1213,7 +1220,7 @@ tr.neg-completo:hover > td { background: rgba(59,130,246,0.14); }
               <label>Negócios</label>
               <div style="font-size:12.5px">
                 <label style="display:inline-flex;align-items:center;gap:5px;margin-right:14px"><input type="radio" name="relFiltroNegocios" value="todos" checked style="width:auto"> Todos</label>
-                <label style="display:inline-flex;align-items:center;gap:5px" title="Só os contratos com alguma parcela ainda a receber (status A RECEBER ou RECEBIDO PARCIAL)"><input type="radio" name="relFiltroNegocios" value="aberto" style="width:auto"> Só em aberto (a receber)</label>
+                <label style="display:inline-flex;align-items:center;gap:5px" title="Só os contratos com alguma parcela de pagamento ainda em aberto"><input type="radio" name="relFiltroNegocios" value="aberto" style="width:auto"> <span id="relAbertoLabel">Só em aberto (a receber)</span></label>
               </div>
             </div>
             <button class="btn-primary" id="relGerarBtn" disabled onclick="gerarRelatorioProdutor()">Gerar relatório</button>
@@ -7101,20 +7108,36 @@ function renderEmailLog() {
 }
 let relProdutoresSelecionados = new Set();
 let relGrupoId = "";
+// "Produtor" ou "Comprador": de quem é o relatório. No do comprador os negócios saem por cliente_id,
+// sem saldo em armazém nem vendas com outras corretoras (são posição do produtor).
+let relTipo = "Produtor";
+const relEhComprador = () => relTipo === "Comprador";
+const relParteDoNegocio = (n) => relEhComprador() ? n.cliente_id : n.produtor_id;
+function setRelTipo(tipo) {
+  relTipo = tipo === "Comprador" ? "Comprador" : "Produtor";
+  relProdutoresSelecionados = new Set(); relGrupoId = "";
+  const comp = relEhComprador();
+  document.getElementById("relParteLabel").textContent = comp ? "Comprador(es)" : "Produtor(es)";
+  document.getElementById("relProdutorSearch").placeholder = comp ? "Buscar comprador..." : "Buscar produtor...";
+  document.getElementById("relGrupoHint").textContent = comp ? "(opcional — marca todos os compradores do grupo)" : "(opcional — marca todos os produtores do grupo)";
+  document.getElementById("relAbertoLabel").textContent = comp ? "Só em aberto (a pagar)" : "Só em aberto (a receber)";
+  renderRelGrupoSelect(); renderRelProdutorList(); atualizarRelSafras();
+}
 // Grupos com produtores cadastrados, pro atalho "Grupo" do relatório por produtor.
 function renderRelGrupoSelect() {
   const sel = document.getElementById("relGrupoSelect");
   if (!sel) return;
   const grupos = data.grupos
-    .map(g => ({ g, membros: data.cadastros.filter(c => c.tipo === "Produtor" && c.grupo_id === g.id) }))
+    .map(g => ({ g, membros: data.cadastros.filter(c => c.tipo === relTipo && c.grupo_id === g.id) }))
     .filter(x => x.membros.length > 0)
     .sort((a, b) => a.g.nome.localeCompare(b.g.nome, "pt-BR"));
   if (relGrupoId && !grupos.some(x => x.g.id === relGrupoId)) relGrupoId = "";
-  sel.innerHTML = `<option value="">— Escolher produtores um a um —</option>` + grupos.map(x => `<option value="${x.g.id}" ${x.g.id === relGrupoId ? "selected" : ""}>${escapeHtml(x.g.nome)} (${x.membros.length} produtor${x.membros.length === 1 ? "" : "es"}: ${escapeHtml(x.membros.map(m => m.nome.split(" ")[0]).join(", "))})</option>`).join("");
+  const rotulo = relEhComprador() ? "comprador" : "produtor";
+  sel.innerHTML = `<option value="">— Escolher ${rotulo}es um a um —</option>` + grupos.map(x => `<option value="${x.g.id}" ${x.g.id === relGrupoId ? "selected" : ""}>${escapeHtml(x.g.nome)} (${x.membros.length} ${rotulo}${x.membros.length === 1 ? "" : "es"}: ${escapeHtml(x.membros.map(m => m.nome.split(" ")[0]).join(", "))})</option>`).join("");
 }
 function onRelGrupoChange(grupoId) {
   relGrupoId = grupoId || "";
-  relProdutoresSelecionados = new Set(relGrupoId ? data.cadastros.filter(c => c.tipo === "Produtor" && c.grupo_id === relGrupoId).map(c => c.id) : []);
+  relProdutoresSelecionados = new Set(relGrupoId ? data.cadastros.filter(c => c.tipo === relTipo && c.grupo_id === relGrupoId).map(c => c.id) : []);
   renderRelProdutorList();
   atualizarRelSafras();
   Promise.all([loadSaldosArmazem(), loadExternos()]).then(atualizarRelSafras);
@@ -7126,7 +7149,7 @@ function grupoDosSelecionados() {
   const cads = ids.map(id => data.cadastros.find(c => c.id === id));
   const gid = cads[0] && cads[0].grupo_id;
   if (!gid || cads.some(c => !c || c.grupo_id !== gid)) return null;
-  const membros = data.cadastros.filter(c => c.tipo === "Produtor" && c.grupo_id === gid);
+  const membros = data.cadastros.filter(c => c.tipo === relTipo && c.grupo_id === gid);
   if (membros.length !== ids.length) return null;
   return data.grupos.find(g => g.id === gid) || null;
 }
@@ -7134,8 +7157,8 @@ function renderRelProdutorList() {
   const list = document.getElementById("relProdutorList");
   if (!list) return;
   const busca = (document.getElementById("relProdutorSearch").value || "").toLowerCase();
-  const produtores = data.cadastros.filter(c => c.tipo === "Produtor" && (!busca || c.nome.toLowerCase().includes(busca))).sort((a,b) => a.nome.localeCompare(b.nome, "pt-BR"));
-  list.innerHTML = produtores.length === 0 ? `<div style="font-size:12px;color:var(--ink-soft)">Nenhum produtor encontrado.</div>` :
+  const produtores = data.cadastros.filter(c => c.tipo === relTipo && (!busca || c.nome.toLowerCase().includes(busca))).sort((a,b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  list.innerHTML = produtores.length === 0 ? `<div style="font-size:12px;color:var(--ink-soft)">Nenhum ${relEhComprador() ? "comprador" : "produtor"} encontrado.</div>` :
     produtores.map(p => `<label style="display:flex;align-items:center;gap:7px;padding:4px 2px;font-size:12.5px"><input type="checkbox" class="rel-produtor-chk" style="width:auto;flex-shrink:0" value="${p.id}" ${relProdutoresSelecionados.has(p.id)?"checked":""} onchange="onRelProdutorCheckChange('${p.id}',this.checked)"> <span>${p.nome}${p.cpf ? ` <span style="color:var(--ink-soft);font-size:11px">(${p.cpf})</span>` : ""}</span></label>`).join("");
 }
 function onRelProdutorCheckChange(produtorId, checked) {
@@ -7151,12 +7174,12 @@ function onRelProdutorCheckChange(produtorId, checked) {
 function atualizarRelSafras() {
   const wrap = document.getElementById("relSafrasWrap");
   const btn = document.getElementById("relGerarBtn");
-  if (relProdutoresSelecionados.size === 0) { wrap.className = "placeholder-box"; wrap.style.cssText = "font-size:12px;padding:14px"; wrap.innerHTML = "Selecione um ou mais produtores."; btn.disabled = true; return; }
-  const safras = [...new Set(data.negocios.filter(n => relProdutoresSelecionados.has(n.produtor_id)).map(n => n.safra).filter(Boolean))].sort();
+  if (relProdutoresSelecionados.size === 0) { wrap.className = "placeholder-box"; wrap.style.cssText = "font-size:12px;padding:14px"; wrap.innerHTML = relEhComprador() ? "Selecione um ou mais compradores." : "Selecione um ou mais produtores."; btn.disabled = true; return; }
+  const safras = [...new Set(data.negocios.filter(n => relProdutoresSelecionados.has(relParteDoNegocio(n))).map(n => n.safra).filter(Boolean))].sort();
   if (safras.length === 0) {
-    const temSaldo = data.saldosArmazem.some(s => relProdutoresSelecionados.has(s.produtor_id)) || data.externos.some(x => relProdutoresSelecionados.has(x.cadastro_id));
+    const temSaldo = !relEhComprador() && data.saldosArmazem.some(s => relProdutoresSelecionados.has(s.produtor_id)) || data.externos.some(x => relProdutoresSelecionados.has(x.cadastro_id));
     wrap.className = "placeholder-box"; wrap.style.cssText = "font-size:12px;padding:14px";
-    wrap.innerHTML = temSaldo ? "Nenhum negócio registrado ainda — o relatório sai só com o saldo nos armazéns." : "Nenhum negócio registrado para os produtores selecionados ainda.";
+    wrap.innerHTML = temSaldo ? "Nenhum negócio registrado ainda — o relatório sai só com o saldo nos armazéns." : `Nenhum negócio registrado para os ${relEhComprador() ? "compradores" : "produtores"} selecionados ainda.`;
     btn.disabled = !temSaldo; return;
   }
   wrap.className = ""; wrap.style.cssText = "";
@@ -7177,16 +7200,17 @@ function gerarRelatorioProdutor() {
   const safraChks = Array.from(document.querySelectorAll(".rel-safra-chk"));
   const safrasSelecionadas = safraChks.filter(chk => chk.checked).map(chk => chk.value);
   // Saldo nos armazéns: é a posição atual do produtor, entra sempre (não depende das safras marcadas).
-  const saldos = data.saldosArmazem.filter(s => relProdutoresSelecionados.has(s.produtor_id));
+  const comp = relEhComprador();
+  const saldos = comp ? [] : data.saldosArmazem.filter(s => relProdutoresSelecionados.has(s.produtor_id));
   // Vendas com outras corretoras: entram todas as do produtor, como o saldo (é a posição de comercialização dele).
-  const externos = data.externos.filter(x => relProdutoresSelecionados.has(x.cadastro_id));
+  const externos = comp ? [] : data.externos.filter(x => relProdutoresSelecionados.has(x.cadastro_id));
   if (safraChks.length && safrasSelecionadas.length === 0) { alert("Selecione ao menos uma safra."); return; }
   const soAberto = (document.querySelector('input[name="relFiltroNegocios"]:checked') || {}).value === "aberto";
-  const negociosSafra = data.negocios.filter(n => relProdutoresSelecionados.has(n.produtor_id) && safrasSelecionadas.includes(n.safra));
+  const negociosSafra = data.negocios.filter(n => relProdutoresSelecionados.has(relParteDoNegocio(n)) && safrasSelecionadas.includes(n.safra));
   // "Em aberto" = mesmo critério da coluna Status do relatório: o contrato ainda tem parcela a receber
   // (A RECEBER ou RECEBIDO PARCIAL). Parcela conta como recebida se teve baixa ou se a data já passou.
   const negocios = (soAberto ? negociosSafra.filter(n => !negocioQuitadoRelatorio(n)) : negociosSafra).sort((a,b) => (a.data||"").localeCompare(b.data||"") || (a.numero_contrato||"").localeCompare(b.numero_contrato||"", "pt-BR", { numeric: true }));
-  if (soAberto && negocios.length === 0) { alert("Nenhum negócio em aberto para as safras selecionadas — todos já foram recebidos."); return; }
+  if (soAberto && negocios.length === 0) { alert(`Nenhum negócio em aberto para as safras selecionadas — todos já foram ${comp ? "pagos" : "recebidos"}.`); return; }
   if (negocios.length === 0 && saldos.length === 0 && externos.length === 0) { alert("Nenhum negócio encontrado para as safras selecionadas."); return; }
   if (typeof renderRelatorioPosicao !== "function") { alert("Não consegui carregar o modelo do relatório. Recarregue a página e tente de novo."); return; }
 
@@ -7200,6 +7224,8 @@ function gerarRelatorioProdutor() {
     if (!gruposCultura.has(chave)) gruposCultura.set(chave, { grao: n.grao || "—", safra: n.safra || "", negocios: [] });
     gruposCultura.get(chave).negocios.push(n);
   }
+  // No relatório do comprador o status fala do lado dele (PAGO / A PAGAR) e os valores são brutos (preço do contrato).
+  const ST = comp ? { ok: "PAGO", parcial: "PAGO PARCIAL", aberto: "A PAGAR" } : { ok: "RECEBIDO", parcial: "RECEBIDO PARCIAL", aberto: "A RECEBER" };
   const cronograma = []; // todos os pagamentos (parcela a parcela), em ordem de data
   const grupos = [...gruposCultura.values()].sort((a, b) => a.grao.localeCompare(b.grao, "pt-BR") || a.safra.localeCompare(b.safra, "pt-BR")).map(g => ({
     grao: g.grao, safra: g.safra,
@@ -7207,18 +7233,22 @@ function gerarRelatorioProdutor() {
       const compradorNome = n.cliente_id ? nomeCadastro(n.cliente_id) : (n.contraparte || "—");
       const { precoLiquido, liquidoTotal } = precoLiquidoNegocio(n);
       const parcelas = parcelasRelatorio(n), varias = parcelas.length > 1;
+      const vendedorNome = nomeCadastro(n.produtor_id);
+      const parte = comp ? compradorNome : vendedorNome, contraparte = comp ? vendedorNome : compradorNome;
+      const brutoTotal = Number(n.preco || 0) * Number(n.quantidade || 0);
+      const fatorValor = comp ? (liquidoTotal ? brutoTotal / liquidoTotal : 1) : 1;
       // Cada parcela tem o seu status: recebida se já foi dada baixa nela ou se a data já passou; as de data
       // futura ficam "a receber". O contrato fica RECEBIDO (todas), RECEBIDO PARCIAL (parte) ou A RECEBER.
       marcarParcelasRecebidas(n, parcelas);
       const nRec = parcelas.filter(p => p.recebido).length;
-      const statusContrato = nRec === parcelas.length ? "RECEBIDO" : nRec > 0 ? "RECEBIDO PARCIAL" : "A RECEBER";
-      parcelas.forEach((p, i) => (!soAberto || !p.recebido) && cronograma.push({ data: p.data, contrato: n.numero_contrato, produtor: nomeCadastro(n.produtor_id), comprador: compradorNome, parcela: varias ? `${i + 1}ª de ${parcelas.length}` : "única", sacas: p.sacas, valor: p.valor, status: p.recebido ? "RECEBIDO" : "A RECEBER", estimativa: !!p.estimativa }));
+      const statusContrato = nRec === parcelas.length ? ST.ok : nRec > 0 ? ST.parcial : ST.aberto;
+      parcelas.forEach((p, i) => (!soAberto || !p.recebido) && cronograma.push({ data: p.data, contrato: n.numero_contrato, produtor: parte, comprador: contraparte, parcela: varias ? `${i + 1}ª de ${parcelas.length}` : "única", sacas: p.sacas, valor: p.valor * fatorValor, status: p.recebido ? ST.ok : ST.aberto, estimativa: !!p.estimativa }));
       return {
-        contrato: n.numero_contrato, data: n.data, produtor: nomeCadastro(n.produtor_id), comprador: compradorNome,
-        sacas: Number(n.quantidade || 0), precoLiquido, valorLiquido: liquidoTotal,
+        contrato: n.numero_contrato, data: n.data, produtor: parte, comprador: contraparte,
+        sacas: Number(n.quantidade || 0), precoLiquido: comp ? Number(n.preco || 0) : precoLiquido, valorLiquido: comp ? brutoTotal : liquidoTotal,
         pagamento: varias ? `${parcelas.length} parcelas` : fmtDate(parcelas[0].data),
-        status: statusContrato, statusDetalhe: statusContrato === "RECEBIDO PARCIAL" ? `${nRec} de ${parcelas.length} parcelas` : "",
-        parcelas: varias ? parcelas.map((p, i) => ({ label: `${i + 1}ª parcela${p.carga ? ` — carga entregue em ${fmtDate(p.carga)}` : ""}${p.estimativa ? " — restante a entregar (estimativa)" : ""}`, sacas: p.sacas, valor: p.valor, data: p.data, status: p.recebido ? "RECEBIDO" : "A RECEBER" })) : [],
+        status: statusContrato, statusDetalhe: statusContrato === ST.parcial ? `${nRec} de ${parcelas.length} parcelas` : "",
+        parcelas: varias ? parcelas.map((p, i) => ({ label: `${i + 1}ª parcela${p.carga ? ` — carga entregue em ${fmtDate(p.carga)}` : ""}${p.estimativa ? " — restante a entregar (estimativa)" : ""}`, sacas: p.sacas, valor: p.valor * fatorValor, data: p.data, status: p.recebido ? ST.ok : ST.aberto })) : [],
       };
     }),
   }));
@@ -7226,7 +7256,7 @@ function gerarRelatorioProdutor() {
 
   const fazendaDe = (id) => id ? data.fazendas.find(f => f.id === id) : null;
   const html = renderRelatorioPosicao({
-    titulo: (() => { const g = grupoDosSelecionados(); if (!grupo) return "Posição do produtor"; if (!g) return "Posição do grupo"; return /^grupo\b/i.test(g.nome) ? `Posição do ${g.nome}` : `Posição do grupo ${g.nome}`; })(),
+    titulo: (() => { const g = grupoDosSelecionados(); if (!grupo) return comp ? "Negócios do comprador" : "Posição do produtor"; if (!g) return "Posição do grupo"; return /^grupo\b/i.test(g.nome) ? `Posição do ${g.nome}` : `Posição do grupo ${g.nome}`; })(),
     subtitulo: `Relatório de negócios${soAberto ? " em aberto" : ""}${safrasSelecionadas.length ? ` · Safra${safrasSelecionadas.length > 1 ? "s" : ""} ${safrasSelecionadas.join(" · ")}` : ""}`,
     emitidoEm: todayISO(),
     logoUrl: location.origin + "/logo-nexus-escuro.png",
@@ -7235,7 +7265,8 @@ function gerarRelatorioProdutor() {
     grupos, cronograma,
     saldos: saldosDescontandoVendas(saldos, vendasParaSaldo()).map(({ s, resta, vendido, contratos }) => { const f = fazendaDe(s.fazenda_id); return { armazem: nomeArmazemSaldo(s), ie: f ? f.inscricao_estadual : "", fazenda: f ? f.nome : "", produtor: nomeCadastro(s.produtor_id), grao: s.grao, safra: s.safra, sacas: resta, informado: Number(s.quantidade || 0), vendidoDepois: vendido, contratosDepois: contratos, data: s.data_referencia }; }),
     externos: externos.map(x => ({ corretora: x.corretora_nome || "—", produtor: nomeCadastro(x.cadastro_id), grao: x.grao, safra: x.safra, sacas: Number(x.quantidade || 0), preco: x.preco == null ? null : Number(x.preco), data: x.data_venda })),
-    resumo: soAberto ? [{ label: "negócios em aberto", valor: `${negocios.length} de ${negociosSafra.length}` }] : negocios.length ? [{ label: "negócios recebidos", valor: `${recebidos} de ${negocios.length}` }] : [],
+    resumo: soAberto ? [{ label: "negócios em aberto", valor: `${negocios.length} de ${negociosSafra.length}` }] : negocios.length ? [{ label: comp ? "negócios pagos" : "negócios recebidos", valor: `${recebidos} de ${negocios.length}` }] : [],
+    ...(comp ? { rotulos: { parte: "Comprador", contraparte: "Vendedor", preco: "R$/sc", valor: "Valor bruto", sufixoValor: "bruto" }, semBarras: true } : {}),
     vazioNegocios: soAberto ? "Nenhum negócio em aberto nas safras selecionadas." : "Nenhum negócio nas safras selecionadas.",
   });
   const win = window.open("", "_blank");
