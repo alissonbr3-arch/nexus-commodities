@@ -214,7 +214,8 @@
   <div style="display:flex;align-items:center;gap:8px;padding:max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 10px max(12px, env(safe-area-inset-left));border-bottom:1px solid var(--border)">
     <button class="btn-primary" onclick="fecharDocumento()">✕ Fechar</button>
     <div id="docTitulo" style="flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div>
-    <button class="btn-ghost" onclick="imprimirDocumento()">Imprimir / PDF</button>
+    <button class="btn-ghost" id="docImprimirBtn" onclick="imprimirDocumento()">Imprimir / PDF</button>
+    <a class="btn-ghost" id="docBaixarBtn" style="display:none;text-decoration:none" target="_blank" rel="noopener">Baixar</a>
   </div>
   <iframe id="docFrame" title="Documento" style="flex:1;width:100%;border:0;background:#fff"></iframe>
 </div>
@@ -231,6 +232,7 @@
     <div class="tabs">
       <button class="tab-btn active" data-tab="resumo">Resumo</button>
       <button class="tab-btn" data-tab="negocios">Meus negócios</button>
+      <button class="tab-btn" data-tab="documentos" id="tabBtnDocumentos" style="display:none">Documentos</button>
       <button class="tab-btn" data-tab="externos">Outras corretoras</button>
       <button class="tab-btn" data-tab="painel">Painel de vendas</button>
     </div>
@@ -257,6 +259,14 @@
         <thead><tr><th>Data</th><th>Contrato</th><th id="thEmNomeDe" style="display:none">Em nome de</th><th>Produto/Safra</th><th>Contraparte</th><th>Quantidade (sc)</th><th>Preço (R$/sc)</th><th>Status</th><th></th></tr></thead>
         <tbody id="negociosBody"></tbody>
       </table>
+    </div>
+
+    <div class="tabpage" id="tab-documentos">
+      <div class="page-sub" style="margin:0 0 12px">Os documentos de cada negócio seu com a Nexus: confirmação, contrato, comprovantes de pagamento e liberação de embarque. Toque pra abrir.</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
+        <input id="fDocBusca" placeholder="Buscar contrato ou comprador" oninput="renderDocumentos()" style="width:auto;min-width:220px">
+      </div>
+      <div id="documentosBox"></div>
     </div>
 
     <div class="tabpage" id="tab-externos">
@@ -467,6 +477,7 @@ document.querySelectorAll(".tab-btn").forEach(btn => {
     document.querySelectorAll(".tabpage").forEach(p => p.classList.remove("active"));
     btn.classList.add("active");
     document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+    if (btn.dataset.tab === "documentos") carregarDocumentos();
     if (btn.dataset.tab === "resumo") renderMercado(); // os gráficos do mercado só ganham tamanho com a aba visível
   });
 });
@@ -604,13 +615,14 @@ async function boot() {
 
   await loadNegocios();
   await loadExternos();
+  atualizarAbaDocumentos();
   renderNegocios();
   renderExternos();
   renderPainel();
   iniciarMercado();
 
   sb.channel("portal-realtime")
-    .on("postgres_changes", { event: "*", schema: "public", table: "nexus_negocios" }, async () => { await loadNegocios(); renderNegocios(); renderPainel(); })
+    .on("postgres_changes", { event: "*", schema: "public", table: "nexus_negocios" }, async () => { await loadNegocios(); atualizarAbaDocumentos(); renderNegocios(); renderPainel(); docsCarregados = false; if (document.getElementById("tab-documentos").classList.contains("active")) carregarDocumentos(); })
     .on("postgres_changes", { event: "*", schema: "public", table: "nexus_contratos_externos" }, async () => { await loadExternos(); renderExternos(); renderPainel(); })
     .subscribe();
 }
@@ -763,14 +775,172 @@ function gerarConfirmacaoPortal(negocioId) {
 function abrirDocumento(html, titulo) {
   const box = document.getElementById("docViewer");
   document.getElementById("docTitulo").textContent = titulo || "Documento";
-  document.getElementById("docFrame").srcdoc = html;
+  const frame = document.getElementById("docFrame");
+  frame.removeAttribute("src"); frame.srcdoc = html;
+  document.getElementById("docImprimirBtn").style.display = "";
+  document.getElementById("docBaixarBtn").style.display = "none";
   box.style.display = "flex"; document.body.style.overflow = "hidden";
 }
 function fecharDocumento() {
   document.getElementById("docViewer").style.display = "none"; document.body.style.overflow = "";
-  document.getElementById("docFrame").srcdoc = "";
+  const f = document.getElementById("docFrame"); f.srcdoc = ""; f.removeAttribute("src");
 }
 function imprimirDocumento() { const f = document.getElementById("docFrame"); try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { alert("Não consegui abrir a impressão neste aparelho."); } }
+
+// ---------------- DOCUMENTOS ----------------
+// Pasta "Documentos": por negócio em que o cliente (ou o grupo dele) é o VENDEDOR, mostra a confirmação e a
+// liberação geradas pela Nexus e os arquivos guardados no painel (bucket nexus-anexos/<negocio_id>/).
+// Quem decide o que o cliente pode baixar é o banco (policy nexus_anexos_produtor_select em storage.objects,
+// supabase/portal_documentos.sql): só confirmação, contrato, comprovante de pagamento e liberação de embarque
+// dos negócios dele. O filtro por nome abaixo só organiza a tela (e esconde o resto na visualização da equipe).
+const DOC_SECOES = [
+  { tipo: "confirmacao", rotulo: "Confirmação" },
+  { tipo: "contrato", rotulo: "Contrato" },
+  { tipo: "pagamento", rotulo: "Comprovantes de pagamento" },
+  { tipo: "liberacao_embarque", rotulo: "Liberação de embarque" },
+];
+let docsArquivos = {}, docsCarregados = false, docsCarregando = false;
+function negociosComoVendedor() { return negocios.filter(n => meusIds.has(n.produtor_id)); }
+function atualizarAbaDocumentos() {
+  const b = document.getElementById("tabBtnDocumentos");
+  if (b) b.style.display = negociosComoVendedor().length ? "" : "none";
+}
+// Mesmo critério da função nexus_portal_doc_tipo do banco.
+function docTipoPortal(arquivo) {
+  const nome = String(arquivo || "").replace(/^\d+_/, "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  if (nome.startsWith("nota-fiscal")) return null;
+  if (nome.startsWith("confirmacao")) return "confirmacao";
+  if (nome.startsWith("contrato")) return "contrato";
+  if (nome.startsWith("liberacao")) return "liberacao_embarque";
+  if (/^(\d+|\{seq\}) - pgto /.test(nome) || nome.startsWith("comprovante de pagamento") || nome.startsWith("comprovante pgto")) return "pagamento";
+  return null;
+}
+async function carregarDocumentos(forcar) {
+  if (docsCarregando || (docsCarregados && !forcar)) { renderDocumentos(); return; }
+  docsCarregando = true;
+  document.getElementById("documentosBox").innerHTML = `<div class="panel-card" style="color:var(--ink-soft)">Carregando documentos…</div>`;
+  const lista = negociosComoVendedor();
+  const novos = {};
+  await Promise.all(lista.map(async n => {
+    const { data: files } = await sb.storage.from("nexus-anexos").list(n.id, { limit: 200, sortBy: { column: "created_at", order: "asc" } });
+    novos[n.id] = (files || []).filter(f => f.id && docTipoPortal(f.name));
+  }));
+  await Promise.all(lista.filter(liberacaoDisponivel).map(async n => {
+    if (n.armazem_id && armazemNomes[n.id] === undefined) {
+      const { data } = await sb.rpc("nexus_portal_armazem_nome", { p_negocio_id: n.id });
+      armazemNomes[n.id] = data || null;
+    }
+  }));
+  docsArquivos = novos; docsCarregados = true; docsCarregando = false;
+  renderDocumentos();
+}
+// A liberação gerada aparece quando a Nexus já liberou (checklist marcado, embarque finalizado ou quantidade liberada definida).
+function liberacaoDisponivel(n) { return !!(n.cliente_id && n.data_inicio_embarque && (n.check_liberacao_embarque || n.embarque_finalizado || n.liberacao_sacas != null)); }
+function renderDocumentos() {
+  const box = document.getElementById("documentosBox");
+  if (!box) return;
+  const busca = (document.getElementById("fDocBusca")?.value || "").trim().toLowerCase();
+  const lista = negociosComoVendedor().filter(n => !busca || `${n.numero_contrato || ""} ${contraparteDe(n)} ${n.grao || ""}`.toLowerCase().includes(busca));
+  if (!lista.length) { box.innerHTML = `<div class="panel-card" style="color:var(--ink-soft);font-style:italic">${negociosComoVendedor().length ? "Nenhum negócio com essa busca." : "Nenhum negócio ainda."}</div>`; return; }
+  box.innerHTML = lista.map(n => {
+    const arqs = docsArquivos[n.id] || [];
+    const secoes = DOC_SECOES.map(sec => {
+      const itens = [];
+      if (sec.tipo === "confirmacao" && n.produtor_id && n.cliente_id) itens.push(`<button class="btn-edit-text" onclick="gerarConfirmacaoPortal('${n.id}')">📄 Confirmação Nexus</button>`);
+      if (sec.tipo === "liberacao_embarque" && liberacaoDisponivel(n)) itens.push(`<button class="btn-edit-text" onclick="gerarLiberacaoPortal('${n.id}')">🚚 Liberação Nexus${liberacaoParcialPortal(n) ? " (parcial)" : ""}</button>`);
+      arqs.filter(f => docTipoPortal(f.name) === sec.tipo).forEach(f => {
+        itens.push(`<button class="btn-edit-text" style="text-align:left" onclick="abrirArquivoNegocio('${n.id}', this.dataset.nome)" data-nome="${escapeHtml(f.name).replace(/"/g, "&quot;")}">📎 ${escapeHtml(f.name.replace(/^\d+_/, ""))}</button>`);
+      });
+      return `<div style="padding:8px 0;border-top:1px solid var(--border)">
+        <div style="font-size:11.5px;font-weight:700;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.05em;margin-bottom:2px">${sec.rotulo}</div>
+        ${itens.length ? `<div style="display:flex;flex-direction:column;align-items:flex-start;gap:2px">${itens.join("")}</div>` : `<div style="font-size:12px;color:var(--ink-dim);font-style:italic;padding:4px 8px">${sec.tipo === "pagamento" ? "Nenhum comprovante ainda." : "Ainda não disponível."}</div>`}
+      </div>`;
+    }).join("");
+    return `<div class="panel-card">
+      <h3>${escapeHtml(n.numero_contrato || "Sem número")} · ${escapeHtml(n.grao || "—")}${n.safra ? " " + safraCurta(n.safra) : ""}</h3>
+      <div class="hint">${fmtDate(n.data)} · ${escapeHtml(contraparteDe(n))} · ${fmtNum(n.quantidade)} sc${meusIds.size > 1 ? " · em nome de " + escapeHtml(emNomeDe(n)) : ""}</div>
+      ${secoes}
+    </div>`;
+  }).join("");
+}
+async function abrirArquivoNegocio(negocioId, nome) {
+  const { data, error } = await sb.storage.from("nexus-anexos").createSignedUrl(`${negocioId}/${nome}`, 600);
+  if (error || !data?.signedUrl) { alert("Não consegui abrir este documento. Fale com seu corretor Nexus."); return; }
+  const { data: dl } = await sb.storage.from("nexus-anexos").createSignedUrl(`${negocioId}/${nome}`, 600, { download: nome.replace(/^\d+_/, "") });
+  const box = document.getElementById("docViewer");
+  document.getElementById("docTitulo").textContent = nome.replace(/^\d+_/, "");
+  const frame = document.getElementById("docFrame");
+  frame.removeAttribute("srcdoc"); frame.src = data.signedUrl;
+  document.getElementById("docImprimirBtn").style.display = "none";
+  const baixar = document.getElementById("docBaixarBtn");
+  baixar.href = dl?.signedUrl || data.signedUrl; baixar.style.display = "";
+  box.style.display = "flex"; document.body.style.overflow = "hidden";
+}
+
+// Liberação de Embarque: mesmo texto do painel da equipe (montarLiberacaoEmbarqueHtml no index.html da raiz).
+// Se mudar o texto lá, replicar aqui.
+let armazemNomes = {};
+function sacasLiberadasPortal(n) { const l = Number(n.liberacao_sacas); return l > 0 ? l : Number(n.quantidade || 0); }
+function liberacaoParcialPortal(n) { return sacasLiberadasPortal(n) !== Number(n.quantidade || 0); }
+function numeroPorExtensoPortal(valorInteiro) {
+  const inteiro = Math.round(Math.abs(Number(valorInteiro || 0)));
+  if (inteiro === 0) return "ZERO";
+  const milhoes = Math.floor(inteiro / 1000000), milhares = Math.floor((inteiro % 1000000) / 1000), unidade = inteiro % 1000;
+  const partes = [];
+  if (milhoes) partes.push(extensoGrupo(milhoes) + (milhoes === 1 ? " milhão" : " milhões"));
+  if (milhares) partes.push(milhares === 1 ? "mil" : extensoGrupo(milhares) + " mil");
+  if (unidade) partes.push(extensoGrupo(unidade));
+  return partes.join(", ").toUpperCase();
+}
+function gerarLiberacaoPortal(negocioId) {
+  const n = negocios.find(x => x.id === negocioId);
+  if (!n) return;
+  const vendedor = cadastroDe(n.produtor_id), comprador = cadastroDe(n.cliente_id);
+  if (!vendedor || !comprador) { alert("Não foi possível carregar os dados completos deste negócio."); return; }
+  const sacas = sacasLiberadasPortal(n), kg = sacas * 60;
+  const destinatario = escapeHtml(armazemNomes[n.id] || n.local_origem || "—");
+  const hoje = new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" });
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Liberação de Embarque ${n.numero_contrato || ""}</title>
+  <style>
+    body { font-family: Arial, Helvetica, sans-serif; font-size: 12.5px; color: #111; max-width: 800px; margin: 30px auto; line-height: 1.45; padding: 0 12px; }
+    .head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #b8860b; padding-bottom: 10px; margin-bottom: 18px; }
+    .head .info { font-size: 11px; color: #555; }
+    h1 { font-size: 15px; text-align: center; margin: 18px 0; }
+    table.dados { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+    table.dados td { border: 1px solid #999; padding: 6px 8px; vertical-align: top; }
+    table.dados td.label { width: 260px; font-weight: bold; background: #f2f2f2; }
+    h3 { font-size: 12.5px; margin: 16px 0 4px; }
+    .watermark { position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 380px; opacity: .07; z-index: -1; pointer-events: none; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    @media print { body { margin: 0; } }
+  </style></head><body>
+  <img class="watermark" src="${NEXUS_LOGO}">
+  <div class="head">
+    <div><strong style="font-size:15px">${NEXUS_EMPRESA.nome}</strong><div class="info">${NEXUS_EMPRESA.endereco}<br>${NEXUS_EMPRESA.email} · Tel.: ${NEXUS_EMPRESA.telefone}</div></div>
+    <img src="${NEXUS_LOGO}" style="height:54px">
+  </div>
+  <p style="text-align:right">São Gabriel do Oeste - MS, ${hoje}</p>
+  <h1>TERMO FORMAL DE LIBERAÇÃO PARA EMBARQUE DE GRÃOS</h1>
+  <p><strong>Referente à Confirmação de Negócio Nº ${n.numero_contrato || "—"} – ${escapeHtml(vendedor.nome)} X ${escapeHtml(comprador.nome)}</strong></p>
+  <h3>DESTINATÁRIO PRINCIPAL E NOTIFICAÇÕES (C/C):</h3>
+  <table class="dados">
+    <tr><td class="label">Destinatário (Armazém)</td><td>${destinatario}</td></tr>
+    <tr><td class="label">C/C (Comprador)</td><td>${escapeHtml(comprador.nome)}</td></tr>
+    <tr><td class="label">C/C (Vendedor)</td><td>${escapeHtml(vendedor.nome)}</td></tr>
+  </table>
+  <p>Pelo presente instrumento, a NEXUS COMMODITIES formaliza e comunica a autorização e liberação oficial para o início das operações de carregamento e embarque da mercadoria pactuada, nos termos da Confirmação de Negócio de Compra e Venda nº ${n.numero_contrato || "—"}, observadas as especificações e condições detalhadas a seguir:</p>
+  <h3>1. DETALHAMENTO DO EMBARQUE E ESPECIFICAÇÕES DO PRODUTO:</h3>
+  <table class="dados">
+    <tr><td class="label">Produto / Mercadoria</td><td>${escapeHtml((n.grao || "—").toUpperCase())} EM GRÃOS A GRANEL (PADRÃO COMERCIAL)</td></tr>
+    <tr><td class="label">Volume / Quantidade Liberada</td><td>${fmtNum(sacas)} (${numeroPorExtensoPortal(sacas)}) SACAS DE 60 KG — TOTALIZANDO ${fmtNum(kg)} KG${liberacaoParcialPortal(n) ? ` — LIBERAÇÃO PARCIAL, de um total contratado de ${fmtNum(n.quantidade)} sacas` : ""}</td></tr>
+    <tr><td class="label">Data Efetiva de Liberação</td><td>${fmtDate(n.data_inicio_embarque)} (Autorizado o carregamento a partir desta data)</td></tr>
+    <tr><td class="label">Local de Carregamento e Retirada</td><td>${destinatario}</td></tr>
+  </table>
+  <h3>2. DISPOSIÇÕES SOBRE ARMAZENAGEM, QUEBRA TÉCNICA E RESPONSABILIDADES:</h3>
+  <p><strong>Responsabilidade de Custos:</strong> Todos os custos decorrentes de armazenagem, retenção e eventuais percentuais de quebra técnica do produto correrão por conta e responsabilidade exclusiva do VENDEDOR até a data limite de <strong>${fmtDate(n.data_fim_embarque)}</strong>.</p>
+  <p style="text-align:center; margin-top:40px; font-size:11px; color:#555">${NEXUS_EMPRESA.nome}<br>${NEXUS_EMPRESA.endereco}<br>Fone / WhatsApp: ${NEXUS_EMPRESA.telefone}<br>E-mail: ${NEXUS_EMPRESA.email}</p>
+  </body></html>`;
+  abrirDocumento(html, `Liberação de Embarque ${n.numero_contrato || ""}`.trim());
+}
 
 // ---------------- CONTRATOS EXTERNOS ----------------
 function renderExternos() {
