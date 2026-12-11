@@ -573,17 +573,19 @@ async function boot() {
   const uid = sess.session.user.id;
   document.getElementById("userName").textContent = sess.session.user.email || "";
 
+  // Dados do cliente vêm das views nexus_portal_* (supabase/portal_colunas_restritas.sql): só as colunas que o
+  // portal mostra, nada de comissão, boleto ou dados bancários. As tabelas não são mais lidas pelo cliente.
   // Visualização pela equipe: ?ver=<cadastro>. Só vale pra quem é da equipe Nexus (o banco só deixa a equipe ler os dados de outro cliente).
   const verId = new URLSearchParams(location.search).get("ver");
   if (verId) {
     const { data: eq } = await sb.from("nexus_equipe").select("user_id").eq("user_id", uid).limit(1);
     if (eq && eq[0]) {
-      const { data: alvo } = await sb.from("nexus_cadastros").select("*").eq("id", verId).limit(1);
+      const { data: alvo } = await sb.from("nexus_portal_cadastros").select("*").eq("id", verId).limit(1);
       if (alvo && alvo[0]) { meuCadastro = alvo[0]; modoPreview = true; }
     }
   }
   if (!modoPreview) {
-    const { data: cadastroRows } = await sb.from("nexus_cadastros").select("*").eq("user_id", uid).limit(1);
+    const { data: cadastroRows } = await sb.from("nexus_portal_cadastros").select("*").eq("user_id", uid).limit(1);
     meuCadastro = cadastroRows && cadastroRows[0] ? cadastroRows[0] : null;
   }
   if (!meuCadastro) {
@@ -604,7 +606,7 @@ async function boot() {
   }
   meusCadastros = { [meuCadastro.id]: meuCadastro };
   if (meuCadastro.grupo_id) {
-    const { data: grupoRows } = await sb.from("nexus_cadastros").select("*").eq("grupo_id", meuCadastro.grupo_id);
+    const { data: grupoRows } = await sb.from("nexus_portal_cadastros").select("*").eq("grupo_id", meuCadastro.grupo_id);
     (grupoRows || []).forEach(c => meusCadastros[c.id] = c);
   }
   meusIds = new Set(Object.keys(meusCadastros));
@@ -625,11 +627,18 @@ async function boot() {
     .on("postgres_changes", { event: "*", schema: "public", table: "nexus_negocios" }, async () => { await loadNegocios(); atualizarAbaDocumentos(); renderNegocios(); renderPainel(); docsCarregados = false; if (document.getElementById("tab-documentos").classList.contains("active")) carregarDocumentos(); })
     .on("postgres_changes", { event: "*", schema: "public", table: "nexus_contratos_externos" }, async () => { await loadExternos(); renderExternos(); renderPainel(); })
     .subscribe();
+  // O cliente lê os negócios pela view nexus_portal_negocios (só as colunas do portal), e o tempo real do
+  // Supabase não manda eventos de view; então recarrega a cada 2 minutos com o app aberto.
+  setInterval(async () => {
+    if (document.hidden) return;
+    await loadNegocios(); atualizarAbaDocumentos(); renderNegocios(); renderPainel();
+    docsCarregados = false; if (document.getElementById("tab-documentos").classList.contains("active")) carregarDocumentos();
+  }, 120000);
 }
 
 async function loadNegocios() {
   // Negócios excluídos no painel ficam com deleted_at preenchido (exclusão "suave"): não aparecem pro cliente.
-  const { data: rows } = await sb.from("nexus_negocios").select("*")
+  const { data: rows } = await sb.from("nexus_portal_negocios").select("*")
     .or(`produtor_id.in.(${[...meusIds].join(",")}),cliente_id.in.(${[...meusIds].join(",")})`)
     .is("deleted_at", null)
     .order("data", { ascending: false });
@@ -644,12 +653,12 @@ async function loadNegocios() {
   });
   contrapartes = {};
   if (contraparteIds.size > 0) {
-    const { data: cRows } = await sb.from("nexus_cadastros").select("*").in("id", Array.from(contraparteIds));
+    const { data: cRows } = await sb.from("nexus_portal_cadastros").select("*").in("id", Array.from(contraparteIds));
     (cRows || []).forEach(c => contrapartes[c.id] = c);
   }
   fazendas = {};
   if (fazendaIds.size > 0) {
-    const { data: fRows } = await sb.from("nexus_fazendas").select("*").in("id", Array.from(fazendaIds));
+    const { data: fRows } = await sb.from("nexus_portal_fazendas").select("*").in("id", Array.from(fazendaIds));
     (fRows || []).forEach(f => fazendas[f.id] = f);
   }
 }
