@@ -268,6 +268,9 @@ tr.neg-completo:hover > td { background: rgba(59,130,246,0.14); }
   .badge.fechado { background: var(--blue-soft); color: var(--blue); }
   .badge.entregue { background: var(--green-soft); color: var(--green); }
   .badge.finalizado { background: var(--green-soft); color: var(--green); }
+  .badge.cancelado { background: var(--red-soft, rgba(220,38,38,0.12)); color: var(--red); }
+  tr.neg-cancelado > td { opacity: .55; }
+  tr.neg-cancelado > td:nth-child(10) { opacity: 1; }
   .badge.pago { background: var(--green-soft); color: var(--green); }
   .badge.agendado { background: var(--gold-soft); color: var(--gold); }
   .badge.emtransito { background: var(--blue-soft); color: var(--blue); }
@@ -883,7 +886,7 @@ tr.neg-completo:hover > td { background: rgba(59,130,246,0.14); }
           <div class="actions-left">
             <input type="text" class="search-input" id="negSearch" placeholder="Buscar contrato, vendedor, comprador ou grão...">
             <select class="filter" id="negFilterStatus">
-              <option value="">Todos os status</option><option>Negociação</option><option>Fechado</option><option>Finalizado</option>
+              <option value="">Todos os status</option><option>Negociação</option><option>Fechado</option><option>Finalizado</option><option>Cancelado</option>
             </select>
             <select class="filter" id="negFilterGrao"><option value="">Todos os grãos</option></select>
             <select class="filter" id="negFilterSafra"><option value="">Todas as safras</option></select>
@@ -1498,7 +1501,7 @@ function onCpfCnpjInput(id) {
 function badgeClass(status) { return (status||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/\s+/g,""); }
 function fmtSigned(n) { const v = Number(n||0); const cls = v > 0 ? "val-pos" : (v < 0 ? "val-neg" : ""); return `<span class="${cls}">${v > 0 ? "+" : ""}${v.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2})}</span>`; }
 
-let data = { negocios: [], cadastros: [], tarefas: [], cotacoes: [], cotacoesHistorico: [], precoCompradorHistorico: [], despesas: [], receitas: [], dolar: null, equipe: [], metasHistorico: [], intencoes: [], investimentos: [], fazendas: [], saldosArmazem: [], externos: [], grupos: [], auditLog: [], emailLog: [], config: { comissao_pct_corretora: 70, comissao_pct_corretor: 30, soja_contrato_vigente: "Setembro", soja_premio_basis: 0, soja_taxa_portuaria: 0, soja_frete: 0, whatsapp_msg_pagamento: "", whatsapp_msg_embarque: "" } };
+let data = { negocios: [], negociosCancelados: [], cadastros: [], tarefas: [], cotacoes: [], cotacoesHistorico: [], precoCompradorHistorico: [], despesas: [], receitas: [], dolar: null, equipe: [], metasHistorico: [], intencoes: [], investimentos: [], fazendas: [], saldosArmazem: [], externos: [], grupos: [], auditLog: [], emailLog: [], config: { comissao_pct_corretora: 70, comissao_pct_corretor: 30, soja_contrato_vigente: "Setembro", soja_premio_basis: 0, soja_taxa_portuaria: 0, soja_frete: 0, whatsapp_msg_pagamento: "", whatsapp_msg_embarque: "" } };
 let sortState = { negocios: { key: "numero_contrato", dir: "desc" } };
 let currentPeriod = "mes";
 let graoChart = null, comissaoChart = null, dashCompradorChart = null, dashCorretorChart = null, dashCorretorVolumeChart = null;
@@ -1562,8 +1565,11 @@ function setSyncStatus(ok) {
 
 async function loadNegocios() {
   const { data: rows, error } = await sb.from("nexus_negocios").select("*").is("deleted_at", null).order("data", { ascending: false });
-  if (!error) data.negocios = rows || [];
+  // Cancelados ficam fora de data.negocios (não entram em volume, comissão, financeiro, embarques
+  // nem relatórios). Só aparecem na lista de Negociações, apagados e com a etiqueta "Cancelado".
+  if (!error) { data.negocios = (rows || []).filter(n => n.status !== "Cancelado"); data.negociosCancelados = (rows || []).filter(n => n.status === "Cancelado"); }
 }
+function negocioPorId(id) { return data.negocios.find(x => x.id === id) || (data.negociosCancelados || []).find(x => x.id === id); }
 async function loadCadastros() { const { data: rows, error } = await sb.from("nexus_cadastros").select("*").order("nome"); if (!error) data.cadastros = rows || []; }
 async function loadGrupos() { const { data: rows, error } = await sb.from("nexus_grupos").select("*").order("nome"); if (!error) data.grupos = rows || []; }
 async function loadTarefas() { const { data: rows, error } = await sb.from("nexus_tarefas").select("*").order("prazo"); if (!error) data.tarefas = rows || []; }
@@ -3580,15 +3586,16 @@ function renderNegocios() {
   const search = document.getElementById("negSearch").value.toLowerCase(); const filterStatus = document.getElementById("negFilterStatus").value;
   const filterCorretor = document.getElementById("negFilterCorretor").value;
   const matchesCorretor = (n) => !filterCorretor || (filterCorretor === "eu" ? n.corretor_id === currentUserId : n.corretor_id === filterCorretor);
-  let list = data.negocios.map(n => ({ ...n, vendedorNome: nomeCadastro(n.produtor_id), compradorNome: n.cliente_id ? nomeCadastro(n.cliente_id) : (n.contraparte || "—"), precoLiquido: precoLiquidoNegocio(n).precoLiquido }))
+  const baseNeg = filterStatus === "Cancelado" ? (data.negociosCancelados || []) : filterStatus ? data.negocios : [...data.negocios, ...(data.negociosCancelados || [])];
+  let list = baseNeg.map(n => ({ ...n, vendedorNome: nomeCadastro(n.produtor_id), compradorNome: n.cliente_id ? nomeCadastro(n.cliente_id) : (n.contraparte || "—"), precoLiquido: precoLiquidoNegocio(n).precoLiquido }))
     .filter(n => (!search || (n.numero_contrato||"").toLowerCase().includes(search) || n.vendedorNome.toLowerCase().includes(search) || n.compradorNome.toLowerCase().includes(search) || n.grao.toLowerCase().includes(search)) && (!filterStatus || n.status === filterStatus) && (!filterGrao || n.grao === filterGrao) && (!filterSafra || n.safra === filterSafra) && matchesCorretor(n));
   const st = sortState.negocios; if (st && st.key) list = applySort(list, st.key, st.dir);
   const body = document.getElementById("negociosBody");
   body.innerHTML = list.length === 0 ? `<tr class="empty-row"><td colspan="12">Nenhuma negociação encontrada.</td></tr>` :
-    list.map(n => `<tr${NEGOCIO_CHECKLIST_ITENS.every(it => negocioCheckFeito(n, it.campo)) ? ' class="neg-completo"' : ''}><td>${n.grao}${n.safra ? `<br><span style="font-size:10.5px;color:var(--ink-soft)">${n.safra}</span>` : ""}</td><td>${n.numero_contrato || "—"}</td><td>${n.vendedorNome}</td><td>${n.compradorNome}</td><td>${fmtNum(n.quantidade)}</td><td>R$ ${n.precoLiquido.toFixed(2)}</td><td>${fmtMoney(n.comissao)}</td><td>${fmtDate(n.data)}</td><td>${fmtDate(n.data_pagamento)}${n.pagamento_dias_apos_entrega != null ? `<br><span style="font-size:10.5px;color:var(--ink-soft)">${n.pagamento_dias_apos_entrega}d após recebimento${cargasDoNegocio(n).length ? " · " + cargasDoNegocio(n).length + " carga(s)" : ""}</span>` : ""}</td><td><span class="badge ${badgeClass(n.status)}">${n.status}</span></td>
+    list.map(n => `<tr${n.status === "Cancelado" ? ' class="neg-cancelado"' : NEGOCIO_CHECKLIST_ITENS.every(it => negocioCheckFeito(n, it.campo)) ? ' class="neg-completo"' : ''}><td>${n.grao}${n.safra ? `<br><span style="font-size:10.5px;color:var(--ink-soft)">${n.safra}</span>` : ""}</td><td>${n.numero_contrato || "—"}</td><td>${n.vendedorNome}</td><td>${n.compradorNome}</td><td>${fmtNum(n.quantidade)}</td><td>R$ ${n.precoLiquido.toFixed(2)}</td><td>${fmtMoney(n.comissao)}</td><td>${fmtDate(n.data)}</td><td>${fmtDate(n.data_pagamento)}${n.pagamento_dias_apos_entrega != null ? `<br><span style="font-size:10.5px;color:var(--ink-soft)">${n.pagamento_dias_apos_entrega}d após recebimento${cargasDoNegocio(n).length ? " · " + cargasDoNegocio(n).length + " carga(s)" : ""}</span>` : ""}</td><td><span class="badge ${badgeClass(n.status)}">${n.status}</span></td>
       <td>${negocioChecklistHtml(n)}</td>
       <td>${n.produtor_id && n.cliente_id ? `<button class="btn-edit-text" onclick="gerarConfirmacao('${n.id}')">Confirmação</button><button class="btn-edit-text" title="Enviar PDF por e-mail" onclick="enviarConfirmacaoPdfEmail('${n.id}')">&#128196;</button><button class="btn-edit-text" title="Avisar produtor no WhatsApp" onclick="enviarWhatsappNegocio('${n.id}')">&#128242;</button>` : ""}<button class="btn-edit-text" onclick="openNegocioModal('${n.id}')">Editar</button><button class="btn-edit-text" title="Criar uma negociação nova com os mesmos dados (pra alterar e gerar outra confirmação)" onclick="clonarNegocio('${n.id}')">Clonar</button><button class="btn-danger-text" onclick="excluirNegocio('${n.id}')">Excluir</button></td></tr>`).join("");
-  renderNegociosTotais(list);
+  renderNegociosTotais(list.filter(n => n.status !== "Cancelado"));
   renderDashboard(); renderFinanceiro();
 }
 // Linha de totais no fim da tabela de Negociações (respeita os filtros). Preço médio só aparece
@@ -3759,13 +3766,13 @@ function atualizarPagamentoExtra(i, campo, valor) {
 // Clonar: abre uma negociação NOVA já preenchida com os dados de outra (comprador, produtor,
 // fazenda, preço, comissão, embarque, pagamento...), com número de contrato novo e data de hoje.
 function clonarNegocio(id) {
-  const origem = data.negocios.find(n => n.id === id);
+  const origem = negocioPorId(id);
   if (origem) openNegocioModal(null, origem);
 }
 function openNegocioModal(id, clonarDe = null) {
-  const item = id ? data.negocios.find(n => n.id === id) : clonarDe ? {
+  const item = id ? negocioPorId(id) : clonarDe ? {
     ...clonarDe, id: undefined, embarque_finalizado_em: null, numero_contrato: sugerirNumeroContrato(), data: todayISO(), corretor_id: clonarDe.corretor_id || currentUserId,
-    status: clonarDe.status === "Finalizado" ? "Fechado" : clonarDe.status,
+    status: ["Finalizado", "Cancelado"].includes(clonarDe.status) ? "Fechado" : clonarDe.status,
     pagamentos_extra: (clonarDe.pagamentos_extra || []).map(({ pago, aviso_enviado, ...p }) => p),
   } : { grao: "", contraparte: "", cliente_id: "", produtor_id: "", fazenda_id: "", corretor_id: currentUserId, quantidade: "", preco: "", comissao: "", comissao_saca: "", data: "", status: "Negociação", obs: "", numero_contrato: sugerirNumeroContrato(), safra: "", modalidade: "FOB", local_origem: "", data_inicio_embarque: "", data_fim_embarque: "", data_pagamento: "" };
   negocioPagamentosExtra = item.pagamentos_extra ? item.pagamentos_extra.map(p => ({ ...p, data_original: p.data })) : []; // data_original: se mudar a data da parcela, o aviso de WhatsApp sai de novo
@@ -3822,7 +3829,7 @@ function openNegocioModal(id, clonarDe = null) {
       <div id="f_pagamentosExtraList"></div>
       <button type="button" class="btn-ghost" style="padding:4px 10px;font-size:11px" onclick="adicionarPagamentoExtra()">+ Adicionar pagamento</button>
     </div>
-    <div class="field"><label>Status</label><select id="f_status">${["Negociação","Fechado","Finalizado"].map(s => `<option ${item.status===s?"selected":""}>${s}</option>`).join("")}</select></div>
+    <div class="field"><label>Status</label><select id="f_status">${["Negociação","Fechado","Finalizado","Cancelado"].map(s => `<option ${item.status===s?"selected":""}>${s}</option>`).join("")}</select></div>
     <div class="field"><label>Observações</label><textarea id="f_obs" rows="2">${item.obs || ""}</textarea></div>
     <div class="field"><label>Anexos (nota fiscal, comprovante, contrato assinado...)</label>
       ${id ? `<input type="file" id="anexoFileInput" style="display:none" multiple onchange="uploadAnexosSelecionados('${id}', this.files)">
@@ -3883,7 +3890,7 @@ async function saveNegocio(id) {
   const pagModo = document.getElementById("f_pagModo").value, porEntrega = pagModo === "entrega" || pagModo === "total";
   const pagamentoBase = pagModo === "total" ? "total" : porEntrega ? "carga" : null;
   const diasApos = porEntrega ? Math.max(0, Math.round(n("f_pagDias"))) : null;
-  const existente = id ? data.negocios.find(x => x.id === id) : null;
+  const existente = id ? negocioPorId(id) : null;
   const dataPag = porEntrega ? dataPagamentoPorEntrega({ ...(existente || {}), quantidade: n("f_quantidade"), data_fim_embarque: v("f_dataFimEmbarque") || null, pagamento_dias_apos_entrega: diasApos, pagamento_base: pagamentoBase }) : (v("f_dataPagamento") || null);
   if (porEntrega && !dataPag) { alert("Pra pagar \"dias após a entrega\", informe a data de fim do embarque (ou registre as cargas depois)."); return; }
   const payload = { grao: v("f_grao")||"—", contraparte, cliente_id, produtor_id: produtorVal || null, fazenda_id: v("f_fazendaSelect") || null, corretor_id: v("f_corretorSelect") || null, conta_bancaria: v("f_contaBancaria") || "Principal",

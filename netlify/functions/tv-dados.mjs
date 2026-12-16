@@ -21,7 +21,7 @@ export default async (req) => {
       get("nexus_cotacoes?select=*&order=produto"),
       get("nexus_dolar?id=eq.1&select=*"),
       get("nexus_cotacoes_historico?select=*&order=data.desc&limit=3000").then(l => l.reverse()), // mais novos primeiro no corte, devolve em ordem de data
-      get("nexus_negocios?deleted_at=is.null&select=id,created_at,data,grao,safra,quantidade,preco,preco_liquido,funrural_forma,comissao,comissao_pagador,cliente_id,produtor_id,corretor_id,contraparte&limit=5000"),
+      get("nexus_negocios?deleted_at=is.null&status=neq.Cancelado&select=id,created_at,data,grao,safra,quantidade,preco,preco_liquido,funrural_forma,comissao,comissao_pagador,cliente_id,produtor_id,corretor_id,contraparte&limit=5000"),
       get("nexus_config?id=eq.1&select=fundersul_saca,fundems_saca,funrural_pct,soja_contrato_vigente,soja_premio_basis,soja_taxa_portuaria,soja_frete,milho_desconto_b3"),
       get("nexus_cadastros?tipo=eq.Comprador&select=id,categoria_comprador"),
     ]);
@@ -31,7 +31,7 @@ export default async (req) => {
     const hoje = url.searchParams.get("hoje");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(hoje || "")) return json({ ok: false, erro: "Data inválida." }, 400);
     const ou = encodeURIComponent(`(data_pagamento.eq.${hoje},pagamentos_extra.cs.${JSON.stringify([{ data: hoje }])})`);
-    const negocios = await get(`nexus_negocios?or=${ou}&deleted_at=is.null&order=numero_contrato&select=id,numero_contrato,grao,safra,quantidade,preco,contraparte,cliente_id,produtor_id,check_pagamento,pagamentos_extra,pagamento_dias_apos_entrega,data_pagamento,preco_liquido,funrural_forma,comissao,comissao_pagador`);
+    const negocios = await get(`nexus_negocios?or=${ou}&deleted_at=is.null&status=neq.Cancelado&order=numero_contrato&select=id,numero_contrato,grao,safra,quantidade,preco,contraparte,cliente_id,produtor_id,check_pagamento,pagamentos_extra,pagamento_dias_apos_entrega,data_pagamento,preco_liquido,funrural_forma,comissao,comissao_pagador`);
     return json({ ok: true, negocios });
   }
   if (q === "pessoas") {
