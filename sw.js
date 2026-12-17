@@ -1,5 +1,5 @@
-const CACHE_NAME = "nexus-shell-v3";
-const APP_SHELL = ["/", "/index.html", "/manifest.json", "/icon-192-v2.png", "/icon-512-v2.png"];
+const CACHE_NAME = "nexus-shell-v4";
+const APP_SHELL = ["/", "/index.html", "/manifest.json", "/icon-192-v3.png", "/icon-512-v3.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)));
