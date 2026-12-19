@@ -460,6 +460,44 @@ tr.neg-completo:hover > td { background: rgba(59,130,246,0.14); }
     #dashCards .card .top-row { margin-bottom: 4px; }
   }
 
+
+  /* ===== Layout B (19/12/2026): menu no topo e quadro por etapa. Só no computador e só para quem ligar
+     o layout novo (endereço com ?layout=quadro; ?layout=classico volta). Celular não muda. ===== */
+  #topNav, .neg-vista, #negQuadro, #layoutAntigoBtn { display: none; }
+  @media (min-width: 769px) {
+    .layout-quadro .sidebar { position: absolute; left: -10000px; top: 0; visibility: hidden; }
+    .layout-quadro .topbar { height: 64px; justify-content: flex-start; gap: 12px; padding: 0 18px; }
+    .layout-quadro .topbar-logo { display: block; width: 38px; height: 38px; border-radius: 9px; cursor: pointer; flex-shrink: 0; }
+    .layout-quadro #topNav { display: flex; align-items: center; gap: 2px; position: relative; flex-shrink: 0; }
+    #topNav button { min-height: 38px; padding: 0 13px; border-radius: 999px; border: 0; background: transparent; color: var(--ink-soft); font-weight: 600; font-size: 13.5px; cursor: pointer; white-space: nowrap; }
+    #topNav button:hover { color: var(--ink); background: var(--card); }
+    #topNav button.on { background: var(--gold); color: #17120a; }
+    #topNav .tn-mais { position: absolute; top: 46px; right: 0; z-index: 80; min-width: 220px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 6px; box-shadow: 0 12px 40px rgba(0,0,0,.45); display: flex; flex-direction: column; }
+    #topNav .tn-mais[hidden] { display: none; }
+    #topNav .tn-mais button { text-align: left; border-radius: 8px; }
+    .layout-quadro .topbar .search { margin-left: auto; max-width: 240px; }
+    .layout-quadro #syncStatus, .layout-quadro .userbox > div:last-child { display: none; }
+    .layout-quadro #layoutAntigoBtn { display: inline-flex; align-items: center; min-height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--ink-soft); font-size: 12px; cursor: pointer; white-space: nowrap; }
+    .layout-quadro .neg-vista { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--card); border: 1px solid var(--border); }
+    .neg-vista button { min-height: 32px; padding: 0 14px; border-radius: 999px; border: 0; background: transparent; color: var(--ink-soft); font-weight: 600; font-size: 12.5px; cursor: pointer; }
+    .neg-vista button.on { background: var(--gold); color: #17120a; }
+    .layout-quadro.neg-modo-quadro #page-negociacoes > table { display: none; }
+    .layout-quadro.neg-modo-quadro #negQuadro { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(260px, 1fr); gap: 14px; align-items: start; overflow-x: auto; padding-bottom: 8px; }
+    .nq-col { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+    .nq-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 2px 4px 4px; }
+    .nq-head b { font-size: 15px; } .nq-head span { font-size: 12px; color: var(--ink-soft); }
+    .nq-card { border: 1px solid var(--border); border-radius: 12px; background: var(--bg); }
+    .nq-card.aberto { border-color: var(--gold); }
+    .nq-card > button { width: 100%; text-align: left; border: 0; background: transparent; color: var(--ink); padding: 10px 12px; display: flex; flex-direction: column; gap: 5px; cursor: pointer; font: inherit; }
+    .nq-l1 { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--ink-soft); } .nq-l1 b { color: var(--gold); font-size: 13px; }
+    .nq-nomes { font-size: 13px; line-height: 1.35; }
+    .nq-l3 { display: flex; justify-content: space-between; align-items: center; gap: 8px; } .nq-l3 b { font-size: 16px; } .nq-l3 span { font-size: 12px; color: var(--ink-soft); }
+    .nq-etapas { display: flex; gap: 3px; } .nq-etapas i { width: 12px; height: 5px; border-radius: 3px; background: var(--border); } .nq-etapas i.ok { background: var(--gold); }
+    .nq-det { border-top: 1px solid var(--border); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; }
+    .nq-det .nq-acoes { display: flex; flex-wrap: wrap; gap: 6px; }
+    .nq-mais { border: 1px dashed var(--border); background: transparent; color: var(--ink-soft); border-radius: 10px; min-height: 36px; cursor: pointer; font: inherit; font-size: 12.5px; }
+    .nq-vazio { font-size: 12.5px; color: var(--ink-dim); padding: 6px 4px; }
+  }
 </style>
 </head>
 <body>
@@ -521,8 +559,10 @@ tr.neg-completo:hover > td { background: rgba(59,130,246,0.14); }
     <div class="topbar">
       <button class="mobile-menu-btn" id="mobileMenuBtn" onclick="abrirMenuMobile()" aria-label="Abrir menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
       <img class="topbar-logo" src="icon-192-v3.png" alt="Nexus" onclick="bottomNavIr('dashboard')">
+      <nav id="topNav" aria-label="Menu principal"></nav>
       <input type="text" class="search" placeholder="Pesquisar negociações, contatos, embarques...">
       <div class="right">
+        <button id="layoutAntigoBtn" onclick="trocarLayout(false)" title="Volta para o menu lateral e a tabela">Voltar ao layout antigo</button>
         <span id="syncStatus" style="font-size:11.5px;color:var(--ink-soft);"><span class="sync-dot"></span>sincronizado</span>
         <button class="notif-bell" id="themeToggleBtn" onclick="toggleTema()" title="Mudar para tema claro">
           <svg id="themeIconDark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>
@@ -924,6 +964,7 @@ tr.neg-completo:hover > td { background: rgba(59,130,246,0.14); }
             </select>
             <button class="btn-ghost" id="lixeiraNegociosBtn">Lixeira</button>
             <button class="btn-ghost" onclick="openDocumentosIaModal()" title="Jogue um documento: a IA lê, descobre o contrato e salva na pasta dele no Google Drive">&#128206; Documentos</button>
+            <span class="neg-vista" id="negVista"><button data-v="quadro" onclick="negVista('quadro')">Quadro</button><button data-v="tabela" onclick="negVista('tabela')">Tabela</button></span>
             <button class="btn-primary" id="addNegocioBtn">+ Nova negociação</button>
           </div>
         </div>
@@ -936,6 +977,7 @@ tr.neg-completo:hover > td { background: rgba(59,130,246,0.14); }
           <tbody id="negociosBody"></tbody>
           <tfoot id="negociosFoot"></tfoot>
         </table>
+        <div id="negQuadro" class="neg-quadro"></div>
       </div>
 
       <!-- FUNIL DE INTENÇÃO -->
@@ -1849,6 +1891,7 @@ function bottomNavIr(page) {
   window.scrollTo(0, 0);
 }
 function bottomNavMarcar(page) {
+  try { topNavMarcar(page); } catch {}
   const principais = ["dashboard", "negociacoes", "embarques"];
   document.querySelectorAll("#bottomNav [data-go]").forEach(b => {
     b.classList.toggle("active", b.dataset.go === page || (b.dataset.go === "mais" && !principais.includes(page)));
@@ -3637,6 +3680,7 @@ function renderNegocios() {
       <td>${negocioChecklistHtml(n)}</td>
       <td>${n.produtor_id && n.cliente_id ? `<button class="btn-edit-text" onclick="gerarConfirmacao('${n.id}')">Confirmação</button><button class="btn-edit-text" title="Enviar PDF por e-mail" onclick="enviarConfirmacaoPdfEmail('${n.id}')">&#128196;</button><button class="btn-edit-text" title="Avisar produtor no WhatsApp" onclick="enviarWhatsappNegocio('${n.id}')">&#128242;</button>` : ""}<button class="btn-edit-text" onclick="openNegocioModal('${n.id}')">Editar</button><button class="btn-edit-text" title="Criar uma negociação nova com os mesmos dados (pra alterar e gerar outra confirmação)" onclick="clonarNegocio('${n.id}')">Clonar</button><button class="btn-danger-text" onclick="excluirNegocio('${n.id}')">Excluir</button></td></tr>`).join("");
   renderNegociosTotais(list.filter(n => n.status !== "Cancelado"));
+  try { renderNegQuadro(list); } catch (e) { console.error("quadro", e); }
   renderDashboard(); renderFinanceiro();
 }
 // Linha de totais no fim da tabela de Negociações (respeita os filtros). Preço médio só aparece
@@ -3667,6 +3711,87 @@ document.getElementById("negFilterCorretor").addEventListener("change", renderNe
 document.getElementById("negFilterGrao").addEventListener("change", renderNegocios);
 document.getElementById("negFilterSafra").addEventListener("change", renderNegocios);
 document.querySelectorAll('#page-negociacoes thead th[data-sort]').forEach(th => th.addEventListener("click", () => wireSort("negocios", th.dataset.sort, renderNegocios)));
+
+// ---------------- LAYOUT B: MENU NO TOPO E QUADRO POR ETAPA (19/12/2026) ----------------
+// Só para quem liga: endereço com ?layout=quadro (fica salvo neste navegador); ?layout=classico ou o botão
+// "Voltar ao layout antigo" desliga. Só muda no computador; o celular continua com a barra embaixo.
+function layoutQuadroLigado() { try { return localStorage.getItem("nexus_layout") === "quadro"; } catch { return false; } }
+(function () {
+  const q = new URLSearchParams(location.search).get("layout");
+  try { if (q === "quadro") localStorage.setItem("nexus_layout", "quadro"); if (q === "classico") localStorage.removeItem("nexus_layout"); } catch {}
+  document.documentElement.classList.toggle("layout-quadro", layoutQuadroLigado());
+  let modo = "quadro"; try { modo = localStorage.getItem("nexus_neg_vista") || "quadro"; } catch {}
+  document.documentElement.classList.toggle("neg-modo-quadro", modo === "quadro");
+})();
+function trocarLayout(ligar) {
+  try { if (ligar) localStorage.setItem("nexus_layout", "quadro"); else localStorage.removeItem("nexus_layout"); } catch {}
+  document.documentElement.classList.toggle("layout-quadro", !!ligar);
+  topNavRender();
+}
+const TOPNAV_PRINCIPAIS = [["dashboard", "Início"], ["negociacoes", "Negociações"], ["embarques", "Embarques"], ["cotacoes", "Mercado"], ["financeiro", "Financeiro"], ["cadastros", "Cadastros"], ["agenda", "Agenda"]];
+function topNavItemVisivel(page) { const b = document.querySelector(`.nav-item[data-page="${page}"]`); return !!b && getComputedStyle(b).display !== "none"; }
+function topNavRender() {
+  const nav = document.getElementById("topNav"); if (!nav) return;
+  const atual = (document.querySelector(".nav-item[data-page].active") || {}).dataset?.page || "dashboard";
+  const princ = TOPNAV_PRINCIPAIS.filter(([p]) => topNavItemVisivel(p));
+  const nomes = new Set(princ.map(([p]) => p));
+  const outros = [...document.querySelectorAll(".nav-item[data-page]")].filter(b => !nomes.has(b.dataset.page) && getComputedStyle(b).display !== "none")
+    .map(b => [b.dataset.page, (b.querySelector(".label") || b).textContent.trim()]);
+  const maisOn = outros.some(([p]) => p === atual);
+  nav.innerHTML = princ.map(([p, nome]) => `<button data-p="${p}" class="${p === atual ? "on" : ""}" onclick="irParaPagina('${p}')">${nome}</button>`).join("")
+    + `<button class="${maisOn ? "on" : ""}" onclick="topNavMais(event)" aria-haspopup="true">Mais ▾</button>`
+    + `<div class="tn-mais" id="topNavMais" hidden>${outros.map(([p, nome]) => `<button class="${p === atual ? "on" : ""}" onclick="topNavFecharMais();irParaPagina('${p}')">${escapeHtml(nome)}</button>`).join("")}<button onclick="topNavFecharMais();document.getElementById('logoutBtn').click()">Sair</button></div>`;
+}
+function topNavMarcar() { topNavRender(); }
+function topNavMais(e) { e.stopPropagation(); const m = document.getElementById("topNavMais"); if (m) m.hidden = !m.hidden; }
+function topNavFecharMais() { const m = document.getElementById("topNavMais"); if (m) m.hidden = true; }
+document.addEventListener("click", e => { if (!e.target.closest || !e.target.closest("#topNav")) topNavFecharMais(); });
+topNavRender();
+
+function negVista(modo) {
+  try { localStorage.setItem("nexus_neg_vista", modo); } catch {}
+  document.documentElement.classList.toggle("neg-modo-quadro", modo === "quadro");
+  document.querySelectorAll("#negVista button").forEach(b => b.classList.toggle("on", b.dataset.v === modo));
+}
+negVista((() => { try { return localStorage.getItem("nexus_neg_vista") || "quadro"; } catch { return "quadro"; } })());
+
+// Etapas do quadro: Negociação → Fechado → Em embarque (liberação ou embarque feito) → Finalizado.
+let negQuadroAberto = null, negQuadroLimite = {};
+function negQuadroEtapa(n) {
+  if (n.status === "Cancelado") return "Cancelado";
+  if (n.status === "Negociação") return "Negociação";
+  if (n.status === "Finalizado") return "Finalizado";
+  return (n.check_liberacao_embarque || n.check_embarque_entrega) ? "Em embarque" : "Fechado";
+}
+function renderNegQuadro(list) {
+  const el = document.getElementById("negQuadro"); if (!el) return;
+  const cols = ["Negociação", "Fechado", "Em embarque", "Finalizado"];
+  if (list.some(n => n.status === "Cancelado")) cols.push("Cancelado");
+  const porData = (a, b) => String(b.data || "").localeCompare(String(a.data || ""));
+  el.innerHTML = cols.map(c => {
+    const itens = list.filter(n => negQuadroEtapa(n) === c).sort(porData);
+    const sc = itens.reduce((s, n) => s + Number(n.quantidade || 0), 0);
+    const lim = negQuadroLimite[c] || 30;
+    const cards = itens.slice(0, lim).map(n => {
+      const aberto = negQuadroAberto === n.id;
+      const etapas = NEGOCIO_CHECKLIST_ITENS.map(it => `<i class="${negocioCheckFeito(n, it.campo) ? "ok" : ""}" title="${it.label}"></i>`).join("");
+      const det = aberto ? `<div class="nq-det">
+          <div>Preço líquido <b>${fmtMoney(n.precoLiquido)}</b> · comissão <b>${fmtMoney(n.comissao)}</b></div>
+          <div>Fechado em ${fmtDate(n.data)} · pagamento ${fmtDate(n.data_pagamento)}</div>
+          <div>Etapas · toque para marcar</div>${negocioChecklistHtml(n)}
+          <div class="nq-acoes"><button class="btn-ghost" onclick="openNegocioModal('${n.id}')">Abrir</button>${n.produtor_id && n.cliente_id ? `<button class="btn-ghost" onclick="gerarConfirmacao('${n.id}')">Confirmação</button>` : ""}<button class="btn-ghost" onclick="abrirCargasModal('${n.id}')">Cargas</button></div>
+        </div>` : "";
+      return `<div class="nq-card${aberto ? " aberto" : ""}"><button onclick="negQuadroAbrir('${n.id}')">
+          <span class="nq-l1"><b>${escapeHtml(n.numero_contrato || "sem número")}</b><span>${escapeHtml(n.grao || "")} ${escapeHtml(n.safra || "")}</span></span>
+          <span class="nq-nomes">${escapeHtml(n.vendedorNome)} → ${escapeHtml(n.compradorNome)}</span>
+          <span class="nq-l3"><b>${fmtNum(Math.round(Number(n.quantidade || 0)))} sc</b><span class="nq-etapas">${etapas}</span></span>
+        </button>${det}</div>`;
+    }).join("");
+    const mais = itens.length > lim ? `<button class="nq-mais" onclick="negQuadroLimite['${c}']=${lim + 60};renderNegocios()">Mostrar mais ${itens.length - lim}</button>` : "";
+    return `<section class="nq-col"><div class="nq-head"><b>${c}</b><span>${itens.length} · ${fmtNum(Math.round(sc))} sc</span></div>${cards || `<div class="nq-vazio">Nenhum negócio aqui.</div>`}${mais}</section>`;
+  }).join("");
+}
+function negQuadroAbrir(id) { negQuadroAberto = negQuadroAberto === id ? null : id; renderNegocios(); }
 
 // ---------------- LIXEIRA DE NEGOCIAÇÕES ----------------
 document.getElementById("lixeiraNegociosBtn").addEventListener("click", abrirLixeiraNegocios);
