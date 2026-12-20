@@ -460,6 +460,32 @@ tr.neg-completo:hover > td { background: rgba(59,130,246,0.14); }
     #dashCards .card .top-row { margin-bottom: 4px; }
   }
 
+
+  /* ===== Layout A (20/12/2026): menu lateral em grupos, preços da praça no topo e o negócio aberto ao lado da
+     tabela. Só no computador e só para quem ligar (endereço com ?layout=lateral; ?layout=classico volta). ===== */
+  #topPrecos, #layoutAntigoBtn, #negPainel, .nav-grupo-tit { display: none; }
+  @media (min-width: 769px) {
+    .layout-lateral .sidebar { width: 236px; }
+    .layout-lateral .nav-grupo-tit { display: block; font-size: 11.5px; color: var(--ink-dim); padding: 14px 10px 4px; }
+    .layout-lateral .sidebar.collapsed .nav-grupo-tit { display: none; }
+    .layout-lateral .nav-item { min-height: 38px; border-radius: 10px; font-size: 13.5px; }
+    .layout-lateral #topPrecos { display: flex; gap: 16px; font-size: 12.5px; color: var(--ink-soft); white-space: nowrap; }
+    #topPrecos b { color: var(--ink); font-size: 13.5px; } #topPrecos .up { color: var(--green, #4cc38a); } #topPrecos .down { color: var(--red, #ef6b6b); }
+    .layout-lateral #syncStatus { display: none; }
+    .layout-lateral #layoutAntigoBtn { display: inline-flex; align-items: center; min-height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--ink-soft); font-size: 12px; cursor: pointer; white-space: nowrap; }
+    .layout-lateral #negociosBody tr[data-id] { cursor: pointer; }
+    .layout-lateral #negociosBody tr.neg-sel td { background: var(--gold-soft); }
+    .layout-lateral.neg-painel-aberto #page-negociacoes { padding-right: 400px; }
+    .layout-lateral.neg-painel-aberto #negPainel { display: flex; }
+    #negPainel { position: fixed; right: 16px; top: 74px; bottom: 16px; width: 372px; z-index: 40; flex-direction: column; gap: 12px; overflow-y: auto; background: var(--card); border: 1px solid var(--gold); border-radius: 16px; padding: 18px 20px; box-shadow: 0 12px 40px rgba(0,0,0,.35); }
+    #negPainel .np-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    #negPainel .np-ct { font-size: 20px; font-weight: 800; color: var(--gold); } #negPainel .np-sub { font-size: 12.5px; color: var(--ink-soft); margin-top: 2px; }
+    #negPainel .np-fechar { width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--border); background: transparent; color: var(--ink-soft); cursor: pointer; font-size: 15px; flex-shrink: 0; }
+    #negPainel .np-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    #negPainel .np-box { background: var(--bg); border-radius: 10px; padding: 9px 12px; } #negPainel .np-box span { display: block; font-size: 11.5px; color: var(--ink-soft); } #negPainel .np-box b { font-size: 16px; }
+    #negPainel .np-l { font-size: 11.5px; color: var(--ink-soft); } #negPainel .np-v { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+    #negPainel .np-acoes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
+  }
 </style>
 </head>
 <body>
@@ -523,6 +549,8 @@ tr.neg-completo:hover > td { background: rgba(59,130,246,0.14); }
       <img class="topbar-logo" src="icon-192-v3.png" alt="Nexus" onclick="bottomNavIr('dashboard')">
       <input type="text" class="search" placeholder="Pesquisar negociações, contatos, embarques...">
       <div class="right">
+        <div id="topPrecos"></div>
+        <button id="layoutAntigoBtn" onclick="trocarLayout(false)" title="Volta para o layout de antes">Voltar ao layout antigo</button>
         <span id="syncStatus" style="font-size:11.5px;color:var(--ink-soft);"><span class="sync-dot"></span>sincronizado</span>
         <button class="notif-bell" id="themeToggleBtn" onclick="toggleTema()" title="Mudar para tema claro">
           <svg id="themeIconDark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>
@@ -936,6 +964,7 @@ tr.neg-completo:hover > td { background: rgba(59,130,246,0.14); }
           <tbody id="negociosBody"></tbody>
           <tfoot id="negociosFoot"></tfoot>
         </table>
+        <aside id="negPainel" aria-label="Negócio aberto"></aside>
       </div>
 
       <!-- FUNIL DE INTENÇÃO -->
@@ -3633,10 +3662,11 @@ function renderNegocios() {
   const st = sortState.negocios; if (st && st.key) list = applySort(list, st.key, st.dir);
   const body = document.getElementById("negociosBody");
   body.innerHTML = list.length === 0 ? `<tr class="empty-row"><td colspan="12">Nenhuma negociação encontrada.</td></tr>` :
-    list.map(n => `<tr${n.status === "Cancelado" ? ' class="neg-cancelado"' : NEGOCIO_CHECKLIST_ITENS.every(it => negocioCheckFeito(n, it.campo)) ? ' class="neg-completo"' : ''}><td>${n.grao}${n.safra ? `<br><span style="font-size:10.5px;color:var(--ink-soft)">${n.safra}</span>` : ""}</td><td>${n.numero_contrato || "—"}</td><td>${n.vendedorNome}</td><td>${n.compradorNome}</td><td>${fmtNum(n.quantidade)}</td><td>R$ ${n.precoLiquido.toFixed(2)}</td><td>${fmtMoney(n.comissao)}</td><td>${fmtDate(n.data)}</td><td>${fmtDate(n.data_pagamento)}${n.pagamento_dias_apos_entrega != null ? `<br><span style="font-size:10.5px;color:var(--ink-soft)">${n.pagamento_dias_apos_entrega}d após recebimento${cargasDoNegocio(n).length ? " · " + cargasDoNegocio(n).length + " carga(s)" : ""}</span>` : ""}</td><td><span class="badge ${badgeClass(n.status)}">${n.status}</span></td>
+    list.map(n => `<tr data-id="${n.id}"${n.status === "Cancelado" ? ' class="neg-cancelado"' : NEGOCIO_CHECKLIST_ITENS.every(it => negocioCheckFeito(n, it.campo)) ? ' class="neg-completo"' : ''}><td>${n.grao}${n.safra ? `<br><span style="font-size:10.5px;color:var(--ink-soft)">${n.safra}</span>` : ""}</td><td>${n.numero_contrato || "—"}</td><td>${n.vendedorNome}</td><td>${n.compradorNome}</td><td>${fmtNum(n.quantidade)}</td><td>R$ ${n.precoLiquido.toFixed(2)}</td><td>${fmtMoney(n.comissao)}</td><td>${fmtDate(n.data)}</td><td>${fmtDate(n.data_pagamento)}${n.pagamento_dias_apos_entrega != null ? `<br><span style="font-size:10.5px;color:var(--ink-soft)">${n.pagamento_dias_apos_entrega}d após recebimento${cargasDoNegocio(n).length ? " · " + cargasDoNegocio(n).length + " carga(s)" : ""}</span>` : ""}</td><td><span class="badge ${badgeClass(n.status)}">${n.status}</span></td>
       <td>${negocioChecklistHtml(n)}</td>
       <td>${n.produtor_id && n.cliente_id ? `<button class="btn-edit-text" onclick="gerarConfirmacao('${n.id}')">Confirmação</button><button class="btn-edit-text" title="Enviar PDF por e-mail" onclick="enviarConfirmacaoPdfEmail('${n.id}')">&#128196;</button><button class="btn-edit-text" title="Avisar produtor no WhatsApp" onclick="enviarWhatsappNegocio('${n.id}')">&#128242;</button>` : ""}<button class="btn-edit-text" onclick="openNegocioModal('${n.id}')">Editar</button><button class="btn-edit-text" title="Criar uma negociação nova com os mesmos dados (pra alterar e gerar outra confirmação)" onclick="clonarNegocio('${n.id}')">Clonar</button><button class="btn-danger-text" onclick="excluirNegocio('${n.id}')">Excluir</button></td></tr>`).join("");
   renderNegociosTotais(list.filter(n => n.status !== "Cancelado"));
+  try { renderNegPainel(); renderTopPrecos(); } catch (e) { console.error("layout lateral", e); }
   renderDashboard(); renderFinanceiro();
 }
 // Linha de totais no fim da tabela de Negociações (respeita os filtros). Preço médio só aparece
@@ -3667,6 +3697,87 @@ document.getElementById("negFilterCorretor").addEventListener("change", renderNe
 document.getElementById("negFilterGrao").addEventListener("change", renderNegocios);
 document.getElementById("negFilterSafra").addEventListener("change", renderNegocios);
 document.querySelectorAll('#page-negociacoes thead th[data-sort]').forEach(th => th.addEventListener("click", () => wireSort("negocios", th.dataset.sort, renderNegocios)));
+
+// ---------------- LAYOUT A: MENU LATERAL EM GRUPOS E NEGÓCIO AO LADO (20/12/2026) ----------------
+// Só para quem liga: endereço com ?layout=lateral (fica salvo neste navegador); ?layout=classico ou o botão
+// "Voltar ao layout antigo" desliga. Só muda no computador. O layout B (quadro, 19/12) foi desligado a pedido do Álisson.
+function layoutLateralLigado() { try { return localStorage.getItem("nexus_layout") === "lateral"; } catch { return false; } }
+(function () {
+  const q = new URLSearchParams(location.search).get("layout");
+  try {
+    if (q === "lateral") localStorage.setItem("nexus_layout", "lateral");
+    if (q === "classico" || localStorage.getItem("nexus_layout") === "quadro") localStorage.removeItem("nexus_layout");
+  } catch {}
+  document.documentElement.classList.toggle("layout-lateral", layoutLateralLigado());
+  if (layoutLateralLigado()) agruparMenuLateral();
+})();
+function trocarLayout(ligar) {
+  try { if (ligar) localStorage.setItem("nexus_layout", "lateral"); else localStorage.removeItem("nexus_layout"); } catch {}
+  const u = new URL(location.href); u.searchParams.delete("layout"); location.replace(u.toString()); // recarrega pra montar o menu de novo
+}
+// Menu em três grupos. Só muda a ordem e põe os títulos; cada botão continua o mesmo (cliques e atalhos iguais).
+function agruparMenuLateral() {
+  const grupo = document.querySelector(".sidebar .nav-group"); if (!grupo || grupo.dataset.agrupado) return;
+  const GRUPOS = [["", ["dashboard", "negociacoes", "embarques", "agenda", "workspace"]], ["Mercado", ["cotacoes", "precos", "briefing", "funil"]], ["Gestão", ["financeiro", "cadastros", "equipe", "relatorios", "configuracoes"]]];
+  const usados = new Set();
+  GRUPOS.forEach(([tit, pages]) => {
+    if (tit) grupo.insertAdjacentHTML("beforeend", `<div class="nav-grupo-tit">${tit}</div>`);
+    pages.forEach(p => { const b = grupo.querySelector(`.nav-item[data-page="${p}"]`); if (b) { grupo.appendChild(b); usados.add(b); } });
+  });
+  grupo.querySelectorAll(".nav-item").forEach(b => { if (!usados.has(b)) grupo.appendChild(b); }); // página nova que não está nos grupos vai pro fim
+  grupo.dataset.agrupado = "1";
+}
+
+// Preços de São Gabriel no topo: soja (contrato vigente, Ex-Works), milho (B3 − desconto da praça) e dólar.
+function renderTopPrecos() {
+  const el = document.getElementById("topPrecos"); if (!el || !layoutLateralLigado()) return;
+  const cfg = data.config || {}, cot = data.cotacoes || [], dol = Number(data.dolar?.atual) || 0;
+  const br2 = v => Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const partes = [];
+  const soja = cot.find(c => c.produto === "Soja" && c.mes === (cfg.soja_contrato_vigente || "Janeiro"));
+  if (soja && dol) {
+    const premio = Number(soja.premio) || Number(cfg.soja_premio_basis) || 0, frete = soja.frete != null ? Number(soja.frete) : Number(cfg.soja_frete || 0);
+    if (premio && Math.abs(premio) <= 10) {
+      const fob = (Number(soja.ultima) / 100 + premio) * (1000 / 27.2155), fas = (fob - Number(cfg.soja_taxa_portuaria || 0)) * 0.06;
+      partes.push(`Soja SGO <b>R$ ${br2((fas - frete / dol * 0.06) * dol)}</b>`);
+    }
+  }
+  const b3 = cot.find(c => c.codigo === "CCM");
+  if (b3 && Number(b3.ultima)) partes.push(`Milho SGO <b>R$ ${br2(Number(b3.ultima) - Number(cfg.milho_desconto_b3 ?? 17))}</b>`);
+  if (dol) { const ant = Number(data.dolar?.anterior) || dol, c = dol > ant ? "up" : dol < ant ? "down" : ""; partes.push(`Dólar <b class="${c}">${dol.toLocaleString("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 4 })}${c === "up" ? " ▲" : c === "down" ? " ▼" : ""}</b>`); }
+  el.innerHTML = partes.map(p => `<span>${p}</span>`).join("");
+}
+setInterval(() => { try { renderTopPrecos(); } catch {} }, 60000);
+
+// Toque numa linha de Negociações abre o negócio ao lado, sem sair da lista.
+let negPainelId = null;
+document.getElementById("negociosBody").addEventListener("click", e => {
+  if (!layoutLateralLigado()) return;
+  if (e.target.closest("button, a, input, select, .neg-check-icon")) return; // botões e checklist da linha continuam como antes
+  const tr = e.target.closest("tr[data-id]"); if (!tr) return;
+  negPainelId = negPainelId === tr.dataset.id ? null : tr.dataset.id;
+  renderNegPainel();
+});
+function fecharNegPainel() { negPainelId = null; renderNegPainel(); }
+function renderNegPainel() {
+  const el = document.getElementById("negPainel"); if (!el) return;
+  const n = negPainelId && [...data.negocios, ...(data.negociosCancelados || [])].find(x => x.id === negPainelId);
+  document.documentElement.classList.toggle("neg-painel-aberto", !!n && layoutLateralLigado());
+  document.querySelectorAll("#negociosBody tr[data-id]").forEach(tr => tr.classList.toggle("neg-sel", !!n && tr.dataset.id === n.id));
+  if (!n) { el.innerHTML = ""; return; }
+  const { precoLiquido, liquidoTotal } = precoLiquidoNegocio(n);
+  const comprador = n.cliente_id ? nomeCadastro(n.cliente_id) : (n.contraparte || "—");
+  el.innerHTML = `<div class="np-top"><div><div class="np-ct">${escapeHtml(n.numero_contrato || "sem número")}</div><div class="np-sub">${escapeHtml(n.grao || "")} ${escapeHtml(n.safra || "")} · ${escapeHtml(n.status || "")} · fechado em ${fmtDate(n.data)}</div></div><button class="np-fechar" onclick="fecharNegPainel()" aria-label="Fechar">✕</button></div>
+    <div class="np-grid">
+      <div class="np-box"><span>Sacas</span><b>${fmtNum(Math.round(Number(n.quantidade || 0)))}</b></div>
+      <div class="np-box"><span>Preço líquido</span><b>${fmtMoney(precoLiquido)}</b></div>
+      <div class="np-box"><span>Total líquido</span><b>${fmtMoney(liquidoTotal)}</b></div>
+      <div class="np-box"><span>Comissão</span><b style="color:var(--gold)">${fmtMoney(n.comissao)}</b></div>
+    </div>
+    <div><div class="np-l">Vendedor</div><div class="np-v">${escapeHtml(nomeCadastro(n.produtor_id))}</div><div class="np-l">Comprador</div><div class="np-v">${escapeHtml(comprador)}</div><div class="np-l">Pagamento</div><div class="np-v">${fmtDate(n.data_pagamento)}</div></div>
+    <div><div class="np-l" style="margin-bottom:6px">Etapas · toque para marcar</div>${negocioChecklistHtml(n)}</div>
+    <div class="np-acoes"><button class="btn-primary" onclick="openNegocioModal('${n.id}')">Abrir completo</button>${n.produtor_id && n.cliente_id ? `<button class="btn-ghost" onclick="gerarConfirmacao('${n.id}')">Confirmação</button>` : ""}<button class="btn-ghost" onclick="abrirCargasModal('${n.id}')">Cargas</button><button class="btn-ghost" onclick="enviarWhatsappNegocio('${n.id}')">WhatsApp</button></div>`;
+}
 
 // ---------------- LIXEIRA DE NEGOCIAÇÕES ----------------
 document.getElementById("lixeiraNegociosBtn").addEventListener("click", abrirLixeiraNegocios);
