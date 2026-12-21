@@ -128,15 +128,15 @@
   .live-card .lc-foot { font-size: 12px; color: var(--ink-dim); margin-top: 8px; }
 
   /* NexusConsult — quadro de cotações (no formato das plataformas de cotação: bolsa + FOB/FAS porto + praça) */
-  .quadro { flex: 1; display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  .quadro { flex: 1; display: flex; flex-direction: column; gap: 14px; min-height: 0; min-width: 0; }
   .qd-tab { width: 100%; table-layout: auto; border-collapse: collapse; font-variant-numeric: tabular-nums; background: var(--card); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
-  .qd-tab th, .qd-tab td { padding: clamp(6px, 1.25vh, 14px) clamp(6px, 0.7vw, 14px); text-align: right; white-space: nowrap; border-right: 1px solid var(--border); }
+  .qd-tab th, .qd-tab td { padding: clamp(6px, 1.25vh, 14px) calc(clamp(6px, 0.7vw, 14px) * var(--qd-esc, 1)); text-align: right; white-space: nowrap; border-right: 1px solid var(--border); }
   .qd-tab th:last-child, .qd-tab td:last-child { border-right: none; }
-  .qd-tab .grp th { font-size: clamp(13px, min(2.2vh, 1.1vw), 22px); font-weight: 800; color: var(--gold); text-align: center; background: var(--card-alt); border-bottom: 1px solid var(--border); }
+  .qd-tab .grp th { font-size: calc(clamp(13px, min(2.2vh, 1.1vw), 22px) * var(--qd-esc, 1)); font-weight: 800; color: var(--gold); text-align: center; background: var(--card-alt); border-bottom: 1px solid var(--border); }
   .qd-tab .grp th.branco { color: var(--ink); }
   .qd-tab .grp .status { font-size: .75em; font-weight: 600; margin-left: 14px; } .qd-tab .grp .status.on { color: var(--green); } .qd-tab .grp .status.off { color: var(--ink-dim); }
-  .qd-tab .cols th { font-size: clamp(12px, min(1.9vh, 0.95vw), 19px); font-weight: 600; color: var(--ink-soft); text-align: center; border-bottom: 2px solid var(--gold); }
-  .qd-tab td { height: clamp(40px, min(8.5vh, calc(52vh / var(--linhas, 4))), 100px); font-size: clamp(14px, min(3.1vh, 1.34vw), 34px); font-weight: 700; border-bottom: 1px solid var(--border); }
+  .qd-tab .cols th { font-size: calc(clamp(12px, min(1.9vh, 0.95vw), 19px) * var(--qd-esc, 1)); font-weight: 600; color: var(--ink-soft); text-align: center; border-bottom: 2px solid var(--gold); }
+  .qd-tab td { height: calc(clamp(40px, min(8.5vh, calc(52vh / var(--linhas, 4))), 100px) * var(--qd-alt, 1)); font-size: calc(clamp(14px, min(3.1vh, 1.34vw), 34px) * var(--qd-esc, 1)); font-weight: 700; border-bottom: 1px solid var(--border); }
   .qd-tab tbody tr:nth-child(even) td { background: rgba(255,255,255,.025); }
   .qd-tab tbody tr:last-child td { border-bottom: none; }
   .qd-tab td.prod, .qd-tab td.mes, .qd-tab td.cod { text-align: left; }
@@ -286,7 +286,7 @@
   .basis-cards .preco-card .medio { font-family: var(--sora); font-size: clamp(24px, 3.8vh, 42px); } .basis-cards .preco-card .faixa, .basis-cards .preco-card .qtd { font-size: 14px; }
   .chart-box[hidden] { display: none; }
   .qd-tab .grp th { font-family: var(--sora); } .qd-tab tbody tr { cursor: pointer; } .qd-tab tbody tr:hover td { background: var(--card-alt); }
-  .qd-tab tbody tr.sel td { background: var(--gold-soft) !important; } .qd-tab td.destaque span { display: inline-block; padding: 2px 12px; border-radius: 10px; }
+  .qd-tab tbody tr.sel td { background: var(--gold-soft) !important; } .qd-tab td.destaque span { display: inline-block; padding: 2px calc(12px * var(--qd-esc, 1)); border-radius: 10px; }
   .qd-tab tbody tr.sel td.destaque span { background: var(--gold); color: #17120a; }
   .qd-passos { background: var(--card); border: 1px solid var(--border); border-radius: 20px; padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; }
   .qd-passos .qp-t { font-size: clamp(14px, 1.8vh, 18px); color: var(--ink-soft); } .qd-passos .qp-t b { color: var(--gold); }
@@ -1051,16 +1051,34 @@ function renderQuadroCotacoes(cot, hist, dolarRow, cfg) {
   const vig = passosQd.find(x => x && x.vigente) || passosQd.find(x => x && x.praca != null && !x.milho), mil = passosQd.find(x => x && x.milho);
   precoPraca = { soja: vig ? { v: vig.praca, mes: vig.t.replace("Soja ", "") } : null, milho: mil ? { v: mil.praca, mes: mil.t.replace("Milho B3 ", "") } : null };
   if (qdSel < 0 || !passosQd[qdSel]) qdSel = Math.max(0, passosQd.indexOf(vig));
-  renderPassos(); renderTendKpis();
+  renderPassos(); renderTendKpis(); ajustarQuadro();
 }
 let quadroPassos = [], qdSel = -1;
+// A tabela tem 14 colunas sem quebra de linha: numa tela mais estreita (notebook) ela passava da largura e cortava
+// as colunas de São Gabriel. Aqui a letra e o espaço entre colunas encolhem só o necessário pra caber inteira.
+function ajustarQuadro() {
+  const box = document.getElementById("quadroCot"), tab = box && box.querySelector(".qd-tab"); if (!tab) return;
+  let esc = 1; tab.style.setProperty("--qd-esc", 1);
+  for (let i = 0; i < 4; i++) {
+    const cabe = box.clientWidth, usa = Math.max(tab.offsetWidth, tab.scrollWidth);
+    if (!cabe || usa <= cabe) break;
+    esc = Math.max(0.5, esc * cabe / usa * 0.99); tab.style.setProperty("--qd-esc", esc.toFixed(3));
+  }
+  // Na altura: em tela mais baixa (notebook) a nota e o dólar de baixo passavam por trás da faixa de notícias.
+  // As linhas da tabela ficam mais baixas só o necessário (até 60% da altura normal).
+  tab.style.setProperty("--qd-alt", 1);
+  const linhasAlt = [...tab.querySelectorAll("tbody tr")].reduce((t, tr) => t + tr.offsetHeight, 0), sobra = box.scrollHeight - box.clientHeight;
+  if (sobra > 0 && linhasAlt) tab.style.setProperty("--qd-alt", Math.max(0.6, 1 - (sobra + 4) / linhasAlt).toFixed(3));
+}
+let qdResizeT; window.addEventListener("resize", () => { clearTimeout(qdResizeT); qdResizeT = setTimeout(ajustarQuadro, 150); });
+document.fonts?.ready.then(() => ajustarQuadro());
 function renderPassos() {
   const el = document.getElementById("qdPassos"), q = quadroPassos[qdSel]; if (!el || !q) return;
   document.querySelectorAll("#quadroCot .qd-tab tbody tr").forEach((tr, i) => tr.classList.toggle("sel", i === qdSel));
   el.innerHTML = `<div class="qp-t">Como chega ao preço de São Gabriel · <b>${q.t}</b> · toque noutra linha para ver a conta dela</div>
     <div class="qp-l">${q.p.map(x => `<div class="qp${x[3] ? " fim" : ""}"><div class="qp-a">${x[0]}</div><div class="qp-v">${x[1]}</div><div class="qp-u">${x[2]}</div></div>`).join("")}</div>`;
 }
-function verPassos(i) { qdSel = i; renderPassos(); segurar(); }
+function verPassos(i) { qdSel = i; renderPassos(); ajustarQuadro(); segurar(); }
 
 // ---------------- CHICAGO AO VIVO + ALERTA DE MOVIMENTO ----------------
 const FATOR_KG = { "ZSX26.CBT": 27.2155, "ZSF27.CBT": 27.2155, "ZSH27.CBT": 27.2155, "ZC=F": 25.401 }; // kg por bushel
