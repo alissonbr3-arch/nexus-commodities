@@ -4613,7 +4613,76 @@ function montarConfirmacaoHtml(negocioId) {
   document.addEventListener("touchcancel", soltar, { passive: true });
 })();
 
-function gerarConfirmacao(negocioId) {
+// Botão "Confirmação": gera o PDF de verdade (o mesmo do e-mail, gerarConfirmacaoPdfNativo) e abre
+// uma janelinha com Compartilhar / Baixar. No iPhone (e no app instalado na tela inicial) o
+// window.print() da versão HTML não deixa salvar o PDF, então o caminho principal agora é a folha
+// de compartilhar do aparelho (Salvar em Arquivos, WhatsApp, Mail...). O PDF fica pronto antes do
+// toque em "Compartilhar", porque o navigator.share só funciona direto no toque do usuário.
+let confirmacaoPdfAtual = null; // { file, url }
+function nomeArquivoConfirmacao(n) {
+  const limpa = s => String(s || "").replace(/[\\/:*?"<>|]/g, "").replace(/\s+/g, " ").trim();
+  const vendedor = data.cadastros.find(c => c.id === n.produtor_id);
+  const comprador = data.cadastros.find(c => c.id === n.cliente_id);
+  const partes = [`Confirmacao ${limpa(n.numero_contrato) || ""}`.trim(), [vendedor?.nome, comprador?.nome].filter(Boolean).map(limpa).join(" x ")].filter(Boolean);
+  return partes.join(" - ") + ".pdf";
+}
+async function gerarConfirmacao(negocioId) {
+  const n = data.negocios.find(x => x.id === negocioId);
+  if (!n) return;
+  if (confirmacaoPdfAtual?.url) URL.revokeObjectURL(confirmacaoPdfAtual.url);
+  confirmacaoPdfAtual = null;
+  const modal = document.getElementById("modalContent");
+  modal.innerHTML = `<h3>Confirmação ${n.numero_contrato || ""}</h3><p style="color:var(--ink-soft)">Gerando o PDF…</p>`;
+  showModal();
+  let doc;
+  try {
+    doc = await gerarConfirmacaoPdfNativo(negocioId);
+  } catch (e) {
+    modal.innerHTML = `<h3>Confirmação ${n.numero_contrato || ""}</h3><p>Não consegui gerar o PDF: ${escapeHtml(e.message || String(e))}</p>
+      <div class="modal-actions"><button class="btn-ghost" onclick="closeModal()">Fechar</button><button class="btn-primary" onclick="closeModal();abrirConfirmacaoImpressao('${negocioId}')">Versão para imprimir</button></div>`;
+    return;
+  }
+  if (!doc) { closeModal(); return; }
+  const nome = nomeArquivoConfirmacao(n);
+  const blob = doc.output("blob");
+  const file = new File([blob], nome, { type: "application/pdf" });
+  confirmacaoPdfAtual = { file, url: URL.createObjectURL(blob) };
+  const podeCompartilhar = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+  const paginas = doc.getNumberOfPages();
+  modal.innerHTML = `
+    <h3>Confirmação ${n.numero_contrato || ""}</h3>
+    <div style="display:flex;gap:12px;align-items:center;padding:12px;border:1px solid var(--border);border-radius:10px;margin:6px 0 14px">
+      <div style="font-size:26px;line-height:1">📄</div>
+      <div style="min-width:0">
+        <div style="font-weight:600;word-break:break-word">${escapeHtml(nome)}</div>
+        <div style="font-size:12px;opacity:.7;margin-top:2px">PDF · ${paginas} ${paginas === 1 ? "página" : "páginas"} · ${Math.max(1, Math.round(blob.size / 1024))} KB</div>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      ${podeCompartilhar ? `<button class="btn-primary" style="width:100%;padding:12px" onclick="compartilharConfirmacaoPdf()">Compartilhar ou salvar PDF</button>` : ""}
+      <button class="${podeCompartilhar ? "btn-ghost" : "btn-primary"}" style="width:100%;padding:12px" onclick="baixarConfirmacaoPdf()">Baixar PDF</button>
+      <button class="btn-ghost" style="width:100%;padding:12px" onclick="closeModal();abrirConfirmacaoImpressao('${negocioId}')">Versão para imprimir</button>
+    </div>
+    <div class="modal-actions"><button class="btn-ghost" onclick="closeModal()">Fechar</button></div>`;
+}
+async function compartilharConfirmacaoPdf() {
+  const atual = confirmacaoPdfAtual;
+  if (!atual) return;
+  try {
+    await navigator.share({ files: [atual.file], title: atual.file.name.replace(/\.pdf$/, "") });
+  } catch (e) {
+    if (e && e.name === "AbortError") return; // fechou a folha de compartilhar sem escolher nada
+    baixarConfirmacaoPdf();
+  }
+}
+function baixarConfirmacaoPdf() {
+  const atual = confirmacaoPdfAtual;
+  if (!atual) return;
+  const a = document.createElement("a");
+  a.href = atual.url; a.download = atual.file.name;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+function abrirConfirmacaoImpressao(negocioId) {
   const r = montarConfirmacaoHtml(negocioId);
   if (!r) return;
   const win = window.open("", "_blank");
