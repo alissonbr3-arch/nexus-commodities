@@ -2,8 +2,8 @@
 // e pro alerta de movimento da TV. Só leitura de dados públicos do Yahoo Finance — sem login, sem chave.
 const ATIVOS = [
   { codigo: "ZSX26.CBT", nome: "Soja Nov/26", grupo: "Soja" }, // fica só pro NexusConsult (linha de Novembro); o cartão do Mercado ao vivo agora é Jan/27
-  { codigo: "ZSF27.CBT", nome: "Soja Jan/27", grupo: "Soja" },
-  { codigo: "ZSH27.CBT", nome: "Soja Mar/27", grupo: "Soja" },
+  { codigo: "ZSH27.CBT", nome: "Soja Mar/27", grupo: "Soja" }, // contrato vigente desde 21/12/26 (Janeiro saiu)
+  { codigo: "ZSK27.CBT", nome: "Soja Mai/27", grupo: "Soja" }, // contrato futuro
   { codigo: "ZC=F", nome: "Milho CBOT", grupo: "Milho" },
   { codigo: "BZ=F", nome: "Petróleo Brent", grupo: "Brent" },
   { codigo: "BRL=X", nome: "Dólar", grupo: "Dólar" },

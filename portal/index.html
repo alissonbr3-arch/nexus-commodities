@@ -489,8 +489,8 @@ const MV_UNIDADE = {
   Brent: { pref: "US$ ", div: 1, un: "/barril", dec: 2 }, "Dólar": { pref: "R$ ", div: 1, un: "", dec: 3 },
   B3: { pref: "R$ ", div: 1, un: "/saca", dec: 2 },
 };
-const MV_ORDEM = ["ZSF27.CBT", "ZSH27.CBT", "CCM-1", "CCM-2", "BZ=F", "BRL=X"]; // a mesma seleção dos cartões da TV
-const MV_KG_BUSHEL = { "ZSX26.CBT": 27.2155, "ZSF27.CBT": 27.2155, "ZSH27.CBT": 27.2155, "ZC=F": 25.401 };
+const MV_ORDEM = ["ZSH27.CBT", "ZSK27.CBT", "CCM-1", "CCM-2", "BZ=F", "BRL=X"]; // a mesma seleção dos cartões da TV
+const MV_KG_BUSHEL = { "ZSX26.CBT": 27.2155, "ZSF27.CBT": 27.2155, "ZSH27.CBT": 27.2155, "ZSK27.CBT": 27.2155, "ZC=F": 25.401 };
 let mvItens = [], mvCharts = {}, mvTimer = null;
 const mvN2 = (v) => Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const mvSinal = (v) => (Number(v) > 0 ? "+" : "") + mvN2(v);
