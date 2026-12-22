@@ -280,6 +280,20 @@
   .pag-fill { height: 20px; margin-top: -20px; border-radius: 10px; background: var(--green); width: 0; transition: width .6s; }
   .pag-barra .pag-resumo { display: block; margin-top: 8px; font-size: 16px; }
   .pag-card { border-left-width: 1px; } .pag-card.pago { border-color: var(--green); } .pag-card .pc-nome { font-family: var(--sora); }
+  /* Liberação de embarque (painel 9) */
+  .lib-wrap { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 2.7fr) minmax(0, 1fr); gap: 16px; }
+  .lib-wrap .pag-grid { grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); grid-auto-rows: max-content; align-content: start; overflow: hidden; } .lib-wrap .pag-card { justify-content: flex-start; } .lib-wrap .pag-card .pc-valor { overflow: hidden; text-overflow: ellipsis; } .lib-wrap .pc-st { white-space: nowrap; }
+  .lib-wrap .pag-grid.libc1 { gap: 10px; } .libc1 .pag-card { padding: 8px 14px; } .libc1 .pag-card .pc-nome { font-size: clamp(15px, 1.4vw, 22px); margin-top: 2px; } .libc1 .pag-card .pc-valor { font-size: clamp(18px, 1.7vw, 28px); margin-top: 2px; } .libc1 .pag-card .pc-det { font-size: 13px; margin-top: 2px; } .libc1 .lib-chips { margin-top: 4px; gap: 6px; } .libc1 .lib-chip { font-size: 12px; padding: 2px 8px; }
+  .libc2 .pag-card .pc-det { display: none; } .libc3 .pag-card .pc-nome { display: none; }
+  .pag-card.atraso { border-color: var(--red, #ef4444); } .pag-card.atraso .pc-st { background: rgba(239,68,68,.15); color: var(--red, #ef4444); }
+  .lib-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .lib-chip { font-size: clamp(12px, 1vw, 15px); font-weight: 700; padding: 3px 10px; border-radius: 10px; background: var(--gold-soft); color: var(--gold); white-space: nowrap; }
+  .lib-chip.ok { background: var(--green-soft, rgba(34,197,94,.15)); color: var(--green); }
+  .lib-vazio { grid-column: 1 / -1; min-height: 40vh; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--ink-soft); font-size: clamp(18px, 2.4vh, 26px); background: var(--card); border: 1px solid var(--border); border-radius: 20px; }
+  .lib-lado { gap: 2px; min-height: 0; overflow: hidden; padding: 14px 18px; } .lib-lado h2 { font: 700 clamp(15px, 2vh, 20px) var(--sora); color: var(--ink); margin-bottom: 4px; }
+  .lib-lado .ap { padding: 7px 0; gap: 12px; } .lib-lado .ap .ap-d { width: 52px; padding: 4px 0; } .lib-lado .ap .ap-d b { font-size: 20px; } .lib-lado .ap .ap-d span { font-size: 12px; }
+  .lib-lado .ap .ap-n { font-size: clamp(14px, 1.8vh, 17px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .lib-lado .ap .ap-t { font-size: 13px; } .lib-lado .ap > span:last-child { min-width: 0; }
+  .lib-lado .ap-t .okk { color: var(--green); font-weight: 700; }
   .basis-head { display: flex; align-items: center; gap: 20px; font-size: clamp(14px, 1.8vh, 18px); color: var(--ink-soft); }
   .basis-box { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 25%); gap: 18px; } .basis-box[hidden] { display: none; }
   .basis-cards { display: flex; flex-direction: column; gap: 14px; min-height: 0; } .basis-cards .preco-card { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; padding: 12px 22px; }
@@ -374,6 +388,10 @@
         <div class="slide" data-nome="Pagamentos" data-off="1">
           <div class="panel pag-top"><div><div class="pag-l">Pagos hoje</div><div class="pag-big" id="pagBig">0 de 0</div></div><div class="pag-barra"><div class="pag-fill" id="pagFill"></div><div class="pag-resumo" id="pagResumo"></div></div></div>
           <div class="pag-grid" id="pagGrid"></div>
+        </div>
+        <div class="slide" data-nome="Liberações" data-off="1">
+          <div class="panel pag-top"><div><div class="pag-l">Prontos para embarcar</div><div class="pag-big" id="libBig">0 de 0</div></div><div class="pag-barra"><div class="pag-fill" id="libFill"></div><div class="pag-resumo" id="libResumo"></div></div></div>
+          <div class="lib-wrap"><div class="pag-grid" id="libGrid"></div><div class="panel lib-lado"><h2>Próximos embarques</h2><div id="libProx"></div></div></div>
         </div>
       </div>
 
@@ -762,8 +780,8 @@ function renderCuriosidadesTv(negocios) {
 // o Chicago ao vivo entra duas vezes no ciclo e fica mais tempo; fora do pregão ele aparece uma vez, rápido.
 let playlistPos = 0, slideTimer = null, modoVivo = false;
 const FATOR_TEMPO = {
-  vivo: { "Chicago": 1.5, "Mercado": 1.5, "Preços dos negócios": 0.75, "Basis": 1.6, "Curiosidades": 0.6, "Aniversariantes": 1, "Cotações": 1.25, "Pagamentos": 1.25 },
-  parado: { "Chicago": 0.6, "Mercado": 1, "Preços dos negócios": 1, "Basis": 1.8, "Curiosidades": 0.75, "Aniversariantes": 1.25, "Cotações": 1.25, "Pagamentos": 1.25 },
+  vivo: { "Chicago": 1.5, "Mercado": 1.5, "Preços dos negócios": 0.75, "Basis": 1.6, "Curiosidades": 0.6, "Aniversariantes": 1, "Cotações": 1.25, "Pagamentos": 1.25, "Liberações": 1.25 },
+  parado: { "Chicago": 0.6, "Mercado": 1, "Preços dos negócios": 1, "Basis": 1.8, "Curiosidades": 0.75, "Aniversariantes": 1.25, "Cotações": 1.25, "Pagamentos": 1.25, "Liberações": 1.25 },
 };
 // Cada painel tem número e nome fixos (o número não muda com a ordem do rodízio). Teclas 1–9 (ou os números do
 // controle) pulam direto pro painel; /tv/?painel=2 abre já nele; /tv/?paineis=1,2,5 gira só entre esses.
@@ -776,15 +794,16 @@ const PAINEIS = [
   { num: 6, chave: "Cotações", nome: "NexusConsult" },
   { num: 7, chave: "Pagamentos", nome: "Pagamentos do dia" },
   { num: 8, chave: "Basis", nome: "Basis" },
+  { num: 9, chave: "Liberações", nome: "Liberação de embarque" },
 ];
-const SUB_PAINEL = { "Mercado": ["soja e milho", "Preço na praça e volume fechado pela Nexus"], "Chicago": ["ao vivo", "Soja, milho, Brent e dólar · toque num quadro para abrir"], "Preços dos negócios": ["por safra", "Preço líquido por saca dos negócios fechados"], "Curiosidades": ["curiosidades", "Desde a abertura da corretora · toque para destacar"], "Aniversariantes": ["hoje", "Clientes e equipe que fazem aniversário hoje"], "Cotações": ["quadro de cotações", "Da bolsa ao preço em São Gabriel do Oeste · toque numa linha"], "Pagamentos": ["hoje", "Negócios com pagamento marcado para hoje"], "Basis": ["milho e soja", "Diferença entre a referência e o último negócio Nexus"] };
+const SUB_PAINEL = { "Mercado": ["soja e milho", "Preço na praça e volume fechado pela Nexus"], "Chicago": ["ao vivo", "Soja, milho, Brent e dólar · toque num quadro para abrir"], "Preços dos negócios": ["por safra", "Preço líquido por saca dos negócios fechados"], "Curiosidades": ["curiosidades", "Desde a abertura da corretora · toque para destacar"], "Aniversariantes": ["hoje", "Clientes e equipe que fazem aniversário hoje"], "Cotações": ["quadro de cotações", "Da bolsa ao preço em São Gabriel do Oeste · toque numa linha"], "Pagamentos": ["hoje", "Negócios com pagamento marcado para hoje"], "Basis": ["milho e soja", "Diferença entre a referência e o último negócio Nexus"], "Liberações": ["embarques", "Embarques que começam agora · nota fiscal, contra nota e liberação"] };
 const painelDe = chave => PAINEIS.find(p => p.chave === chave) || { num: "", nome: chave };
-const SO_PAINEIS = (new URLSearchParams(location.search).get("paineis") || "").split(",").map(Number).filter(Boolean).map(n => n === 9 ? 8 : n);
+const SO_PAINEIS = (new URLSearchParams(location.search).get("paineis") || "").split(",").map(Number).filter(Boolean);
 function montarPlaylist() {
   const ok = new Set([...document.querySelectorAll("#slides .slide")].filter(el => el.dataset.off !== "1").map(el => el.dataset.nome));
   const base = modoVivo
-    ? ["Chicago", "Cotações", "Pagamentos", "Mercado", "Preços dos negócios", "Basis", "Chicago", "Aniversariantes", "Curiosidades"]
-    : ["Cotações", "Pagamentos", "Mercado", "Preços dos negócios", "Basis", "Chicago", "Aniversariantes", "Curiosidades"];
+    ? ["Chicago", "Cotações", "Pagamentos", "Liberações", "Mercado", "Preços dos negócios", "Basis", "Chicago", "Aniversariantes", "Curiosidades"]
+    : ["Cotações", "Pagamentos", "Liberações", "Mercado", "Preços dos negócios", "Basis", "Chicago", "Aniversariantes", "Curiosidades"];
   let lista = base.filter(n => ok.has(n));
   if (SO_PAINEIS.length) { const so = lista.filter(n => SO_PAINEIS.includes(painelDe(n).num)); if (so.length) lista = so; }
   return lista.length ? lista : ["Mercado"];
@@ -822,14 +841,13 @@ function alternarPausa() {
 }
 function iniciarSlides() {
   const inicial = Number(new URLSearchParams(location.search).get("painel")) || 0;
-  const p0 = PAINEIS.find(p => p.num === (inicial === 9 ? 8 : inicial));
+  const p0 = PAINEIS.find(p => p.num === inicial);
   mostrarSlide(Math.max(0, montarPlaylist().indexOf((p0 || {}).chave)));
-  if (inicial === 9) basisTab("soja");
   document.addEventListener("keydown", e => {
     if (e.target && /^(INPUT|SELECT)$/.test(e.target.tagName)) return;
     if (e.key === "ArrowRight") mostrarSlide(playlistPos + 1);
     if (e.key === "ArrowLeft") mostrarSlide(playlistPos - 1);
-    if (/^[1-9]$/.test(e.key)) { const n = Number(e.key); irPainel(n === 9 ? 8 : n); if (n === 9) basisTab("soja"); }
+    if (/^[1-9]$/.test(e.key)) irPainel(Number(e.key));
   });
 }
 function tendTab(qual) {
@@ -901,6 +919,7 @@ async function carregarDadosTv() {
   negociosMes = { qtd: doMes.length, sacas: doMes.reduce((s, n) => s + Number(n.quantidade || 0), 0) };
   renderTendKpis();
   carregarPagamentosTv();
+  carregarEmbarquesTv();
 }
 
 // ---------------- KPIs do painel 1 (preço na praça, vindo do NexusConsult) ----------------
@@ -963,6 +982,72 @@ function renderPagamentosTv() {
 }
 
 
+
+// ---------------- LIBERAÇÃO DE EMBARQUE ----------------
+// Painel 9 (pedido do Álisson em 22/12/2026): avisa cada início de embarque pra equipe providenciar nota fiscal,
+// contra nota e liberação (os mesmos 3 itens que a Agenda do app põe 1 dia antes do início). Entra no rodízio
+// quando tem embarque "do dia" ou nos próximos 14 dias.
+// Do dia = começa hoje ou até o próximo dia útil (na sexta pega sáb, dom e seg; pula feriado nacional fixo), mais os que já começaram nos
+// últimos 15 dias e ainda têm item pendente (embarque não finalizado). A marcação continua no app (checklist).
+const LIB_ITENS = [["check_nota_fiscal", "Nota fiscal"], ["check_contra_nota", "Contra nota"], ["check_liberacao_embarque", "Liberação"]];
+let embarquesTv = [];
+const isoMais = (iso, d) => { const [a, m, dd] = iso.split("-").map(Number); return new Date(a, m - 1, dd + d).toLocaleDateString("en-CA"); };
+const FERIADOS_FIXOS = ["01-01", "04-21", "05-01", "09-07", "10-12", "11-02", "11-15", "11-20", "12-25"]; // nacionais de data fixa
+function proximoDiaUtil(iso) { let d = isoMais(iso, 1); while ([0, 6].includes(new Date(d + "T12:00:00").getDay()) || FERIADOS_FIXOS.includes(d.slice(5))) d = isoMais(d, 1); return d; }
+const libPronto = n => LIB_ITENS.every(([c]) => n[c]);
+async function carregarEmbarquesTv() {
+  const hoje = new Date().toLocaleDateString("en-CA");
+  try {
+    if (TV_ABERTA) embarquesTv = (await tvApi("embarques", { hoje })).negocios || [];
+    else embarquesTv = (await sb.from("nexus_negocios").select("id, numero_contrato, grao, safra, quantidade, contraparte, cliente_id, produtor_id, armazem_id, local_origem, modalidade, data_inicio_embarque, data_fim_embarque, check_nota_fiscal, check_contra_nota, check_liberacao_embarque, embarque_finalizado")
+      .gte("data_inicio_embarque", isoMais(hoje, -15)).lte("data_inicio_embarque", isoMais(hoje, 14)).is("deleted_at", null).neq("status", "Cancelado").order("data_inicio_embarque")).data || [];
+  } catch (e) { return; } // falha na busca: fica com a lista anterior
+  renderEmbarquesTv();
+}
+// Muitos embarques no dia: diminui a letra (libc1), tira a linha do comprador (libc2) e o nome (libc3) até caber.
+function ajustarLib() {
+  const g = document.getElementById("libGrid"); if (!g) return;
+  g.classList.remove("libc1", "libc2", "libc3");
+  for (const c of ["libc1", "libc2", "libc3"]) { if (g.scrollHeight <= g.clientHeight + 2) break; g.classList.add(c); }
+}
+window.addEventListener("resize", ajustarLib);
+function renderEmbarquesTv() {
+  const slide = document.querySelector('#slides .slide[data-nome="Liberações"]'); if (!slide) return;
+  const nome = id => { const c = pessoas.cadastros.get(id); return c ? (c.apelido || c.nome) : ""; };
+  const hoje = new Date().toLocaleDateString("en-CA"), amanha = isoMais(hoje, 1), ate = proximoDiaUtil(hoje);
+  const MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+  const dm = iso => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+  const doDia = embarquesTv.filter(n => n.data_inicio_embarque >= hoje ? n.data_inicio_embarque <= ate : (!n.embarque_finalizado && !libPronto(n)))
+    .sort((a, b) => libPronto(a) - libPronto(b) || a.data_inicio_embarque.localeCompare(b.data_inicio_embarque) || String(a.numero_contrato).localeCompare(String(b.numero_contrato)));
+  const futuros = embarquesTv.filter(n => n.data_inicio_embarque > ate);
+  const estavaOff = slide.dataset.off === "1";
+  slide.dataset.off = doDia.length || futuros.length ? "0" : "1";
+  const prontos = doDia.filter(libPronto).length;
+  document.getElementById("libBig").textContent = `${prontos} de ${doDia.length}`;
+  document.getElementById("libFill").style.width = (doDia.length ? Math.round(prontos / doDia.length * 100) : 0) + "%";
+  document.getElementById("libResumo").textContent = doDia.length
+    ? `${prontos} de ${doDia.length} ${doDia.length === 1 ? "embarque com nota, contra nota e liberação prontas" : "embarques com nota, contra nota e liberação prontas"}`
+    : "Nenhum embarque começando agora";
+  document.getElementById("libGrid").innerHTML = doDia.length ? doDia.map(n => {
+    const ok = libPronto(n), ini = n.data_inicio_embarque, atraso = ini < hoje && !ok;
+    const quando = ini === hoje ? "Começa hoje" : ini === amanha ? "Começa amanhã" : ini < hoje ? `Começou ${dm(ini)}` : `Começa ${dm(ini)}`;
+    const local = nome(n.armazem_id) || n.local_origem || "";
+    const comprador = nome(n.cliente_id) || n.contraparte || "—";
+    return `<div class="pag-card${ok ? " pago" : atraso ? " atraso" : ""}">
+      <div class="pc-top"><span>${n.numero_contrato || "—"} · ${quando}</span><span class="pc-st">${ok ? "✓ Liberado" : atraso ? "Atrasado" : "Providenciar"}</span></div>
+      <div class="pc-nome">${nome(n.produtor_id) || "—"}</div>
+      <div class="pc-valor">${n.quantidade != null ? fmtInt(n.quantidade) + " sc" : "—"} <span style="font-size:.55em;color:var(--ink-soft);font-weight:700">${n.grao || ""}${n.safra ? " " + n.safra : ""}</span></div>
+      <div class="pc-det">Comprador: <b>${comprador}</b>${local ? ` · ${n.modalidade === "CIF" ? "Entrega" : "Retirada"}: ${local}` : ""}</div>
+      <div class="lib-chips">${LIB_ITENS.map(([c, l]) => `<span class="lib-chip${n[c] ? " ok" : ""}">${n[c] ? "✓" : "○"} ${l}</span>`).join("")}</div>
+    </div>`;
+  }).join("") : `<div class="lib-vazio">Nenhum embarque começando hoje ou no próximo dia útil.</div>`;
+  ajustarLib();
+  document.getElementById("libProx").innerHTML = futuros.length ? futuros.slice(0, 7).map(n => {
+    const d = n.data_inicio_embarque, falta = LIB_ITENS.filter(([c]) => !n[c]).length;
+    return `<div class="ap"><span class="ap-d"><b>${d.slice(8, 10)}</b><span>${MES[Number(d.slice(5, 7)) - 1]}</span></span><span><div class="ap-n">${n.numero_contrato || "—"} · ${nome(n.produtor_id) || "—"}</div><div class="ap-t">${n.quantidade != null ? fmtInt(n.quantidade) + " sc " : ""}${n.grao || ""} · ${falta ? `${falta} ${falta === 1 ? "item pendente" : "itens pendentes"}` : '<span class="okk">tudo pronto</span>'}</div></span></div>`;
+  }).join("") + (futuros.length > 7 ? `<div class="ap-vazio">+ ${futuros.length - 7} nos próximos 14 dias</div>` : "") : `<div class="ap-vazio">Nenhum embarque nos próximos 14 dias.</div>`;
+  if (estavaOff !== (slide.dataset.off === "1") && slideTimer) mostrarSlide(playlistPos); // entrou/saiu do rodízio
+}
 
 // ---------------- NEXUSCONSULT (QUADRO DE COTAÇÕES) ----------------
 // Mesmo formato das plataformas de cotação que o produtor já conhece: bolsa (CBOT/B3) e, pra soja, o preço FOB no
@@ -1295,6 +1380,7 @@ async function carregarPessoasTv() {
   pessoas.equipe = new Map((eq || []).map(e => [e.user_id, e]));
   renderAniversariantes();
   renderPagamentosTv();
+  renderEmbarquesTv();
 }
 function renderAniversariantes() {
   const agora = new Date(), mmdd = d => d.slice(5, 10);
@@ -1317,6 +1403,7 @@ function renderAniversariantes() {
 function tvDemo(tipo) {
   if (tipo === "fechado") negocioFechadoTv({ corretor_id: [...pessoas.equipe.keys()][0], quantidade: 5000, grao: "Soja", safra: "2026/2027", produtor_id: null, cliente_id: null, contraparte: "Comprador Exemplo" });
   if (tipo === "pagamento") { const p = PAINEIS.find(x => x.chave === "Pagamentos"); mostrarSlide(montarPlaylist().indexOf(p.chave)); }
+  if (tipo === "liberacao") { const i = montarPlaylist().indexOf("Liberações"); if (i >= 0) mostrarSlide(i); }
   if (tipo === "alerta") { filaAlertas.push({ codigo: "DEMO", grupo: "Soja", nome: "Soja Nov/26", pct: -1.4, preco: 1230.5, anterior: 1248.25 }); proximoAlerta(); }
   if (tipo === "aniversario") { const slide = document.querySelector('#slides .slide[data-nome="Aniversariantes"]'); document.getElementById("anivGrid").innerHTML = `<div class="aniv-card"><div class="ini">FT</div><div class="tp">Feliz aniversário!</div><div class="nm">Fulano de Tal</div><div class="tp">Produtor parceiro</div><div class="pb">Toda a equipe Nexus deseja um ano de boas safras.</div></div>`; slide.dataset.off = "0"; mostrarSlide(montarPlaylist().indexOf("Aniversariantes")); }
 }

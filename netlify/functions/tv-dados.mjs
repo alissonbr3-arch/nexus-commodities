@@ -3,6 +3,7 @@
 // cotações, negócios da TV, pagamentos do dia e aniversariantes.
 // q=dados      → cotações, dólar, histórico, negócios (campos da TV), config do preço líquido, compradores
 // q=pagamentos → negócios com pagamento (ou parcela) na data ?hoje=AAAA-MM-DD
+// q=embarques  → negócios com início de embarque perto de ?hoje (painel de liberação de embarque)
 // q=pessoas    → cadastros e equipe (nomes e aniversários)
 
 const SUPABASE_URL = "https://ixvdltjiswgcyxikxskr.supabase.co";
@@ -32,6 +33,15 @@ export default async (req) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(hoje || "")) return json({ ok: false, erro: "Data inválida." }, 400);
     const ou = encodeURIComponent(`(data_pagamento.eq.${hoje},pagamentos_extra.cs.${JSON.stringify([{ data: hoje }])})`);
     const negocios = await get(`nexus_negocios?or=${ou}&deleted_at=is.null&status=neq.Cancelado&order=numero_contrato&select=id,numero_contrato,grao,safra,quantidade,preco,contraparte,cliente_id,produtor_id,check_pagamento,pagamentos_extra,pagamento_dias_apos_entrega,data_pagamento,preco_liquido,funrural_forma,comissao,comissao_pagador`);
+    return json({ ok: true, negocios });
+  }
+  if (q === "embarques") {
+    // Painel de liberação de embarque: negócios com início de embarque de 15 dias atrás até 14 dias à frente de ?hoje.
+    const hoje = url.searchParams.get("hoje");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(hoje || "")) return json({ ok: false, erro: "Data inválida." }, 400);
+    const [a, m, d] = hoje.split("-").map(Number);
+    const mais = n => new Date(Date.UTC(a, m - 1, d + n)).toISOString().slice(0, 10);
+    const negocios = await get(`nexus_negocios?data_inicio_embarque=gte.${mais(-15)}&data_inicio_embarque=lte.${mais(14)}&deleted_at=is.null&status=neq.Cancelado&order=data_inicio_embarque,numero_contrato&select=id,numero_contrato,grao,safra,quantidade,contraparte,cliente_id,produtor_id,armazem_id,local_origem,modalidade,data_inicio_embarque,data_fim_embarque,check_nota_fiscal,check_contra_nota,check_liberacao_embarque,embarque_finalizado`);
     return json({ ok: true, negocios });
   }
   if (q === "pessoas") {
