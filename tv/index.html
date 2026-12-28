@@ -117,6 +117,8 @@
   .live-badge.off { background: var(--gold-soft); color: var(--gold); }
   @keyframes piscar { 50% { opacity: .2; } }
   .live-grid { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 14px; min-height: 0; }
+  .live-grid.quatro { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .live-grid.quatro .live-card { padding-left: 16px; padding-right: 16px; } .live-grid.quatro .live-card .lc-preco { font-size: clamp(20px, 2.2vw, 44px); }
   .live-card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: clamp(12px, 2vh, 22px) 22px; display: flex; flex-direction: column; min-height: 0; }
   .live-card .lc-nome { font-size: 15px; font-weight: 700; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .06em; }
   .live-card .lc-preco { white-space: nowrap; font-size: clamp(26px, 3.3vw, 54px); font-weight: 800; margin-top: 8px; font-variant-numeric: tabular-nums; line-height: 1.05; }
@@ -124,7 +126,7 @@
   .live-card .lc-var { font-size: clamp(16px, 2.2vh, 22px); font-weight: 800; margin-top: 8px; font-variant-numeric: tabular-nums; }
   .live-card .lc-var.up { color: var(--green); } .live-card .lc-var.down { color: var(--red); }
   .live-card .lc-saca { font-size: 15px; color: var(--ink-soft); margin-top: 8px; } .live-card .lc-saca b { color: var(--ink); }
-  .live-card .lc-chart { flex: 1; min-height: 80px; position: relative; margin-top: 12px; }
+  .live-card .lc-chart { flex: 1; min-height: 40px; position: relative; margin-top: 12px; }
   .live-card .lc-foot { font-size: 12px; color: var(--ink-dim); margin-top: 8px; }
 
   /* NexusConsult — quadro de cotações (no formato das plataformas de cotação: bolsa + FOB/FAS porto + praça) */
@@ -1197,7 +1199,7 @@ const UNIDADE_LIVE = {
   Brent: { pref: "US$ ", div: 1, un: "/barril", dec: 2 }, "Dólar": { pref: "R$ ", div: 1, un: "", dec: 3 },
   B3: { pref: "R$ ", div: 1, un: "/saca", dec: 2 },
 };
-const ORDEM_LIVE = ["ZSH27.CBT", "ZSK27.CBT", "CCM-1", "CCM-2", "BZ=F", "BRL=X"]; // Milho CBOT (ZC=F) fica só no alerta de movimento e a Soja Nov/26 só no NexusConsult, sem cartão
+const ORDEM_LIVE = ["ZSH27.CBT", "ZSK27.CBT", "ZC=F", "CCM-1", "CCM-2", "BZ=F", "BRL=X"]; // Milho Chicago (ZC=F) ganhou cartão em 28/12/26, a pedido do Álisson; a Soja Nov/26 fica só no NexusConsult
 let ultimosIntraday = [], dadosTv = { cot: [], hist: [] };
 function renderLiveTv() {
   const itens = ultimosIntraday.filter(i => ORDEM_LIVE.includes(i.codigo)).sort((a, b) => ORDEM_LIVE.indexOf(a.codigo) - ORDEM_LIVE.indexOf(b.codigo));
@@ -1205,6 +1207,7 @@ function renderLiveTv() {
   const dolar = (ultimosIntraday.find(i => i.grupo === "Dólar") || {}).preco || 5;
   const grade = document.getElementById("liveGrid");
   grade.classList.toggle("um", !!liveAberto && itens.some(i => i.codigo === liveAberto));
+  grade.classList.toggle("quatro", itens.length > 6); // 7 ou 8 quadros: quatro por linha, para seguir em duas linhas
   grade.innerHTML = itens.map((i, k) => {
     const u = UNIDADE_LIVE[i.grupo] || UNIDADE_LIVE.Brent;
     const sub = i.variacao > 0 ? "up" : i.variacao < 0 ? "down" : "";
@@ -1213,14 +1216,14 @@ function renderLiveTv() {
     const vs = i.serie.map(p => p.v);
     const rodape = i.fechamentos ? i.obs : `${vs.length ? `Máx ${fmtNum2(Math.max(...vs) / u.div)} · Mín ${fmtNum2(Math.min(...vs) / u.div)} · ` : ""}${i.horario ? "último negócio " + fmtHora(i.horario * 1000) : ""}`;
     return `<button class="live-card${liveAberto === i.codigo ? " aberto" : ""}" onclick="abrirLive('${i.codigo}')">
-      <div class="lc-nome">${i.nome}</div>
+      <div class="lc-nome">${i.codigo === "ZC=F" ? "Milho Chicago" : i.nome}</div>
       <div class="lc-preco">${u.pref}${Number(i.preco / u.div).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: u.dec })}${u.un ? `<small>${u.un}</small>` : ""}</div>
       <div class="lc-var ${sub}">${seta} ${fmtSigned(i.variacao / u.div)} (${fmtSigned(i.pct)}%)</div>
       <div class="lc-saca">${saca ? `≈ R$ <b>${fmtNum2(saca)}</b> / saca de 60 kg` : "&nbsp;"}</div>
       ${i.grupo === "Soja" ? (() => { const pr = Number(((dadosTv.cot || []).find(c => c.codigo === i.codigo) || {}).premio); return `<div class="lc-saca" style="margin-top:3px">${pr ? `Prêmio (basis): <b>${pr > 0 ? "+" : ""}US$ ${fmtNum2(pr)}</b>/bu` : "&nbsp;"}</div>`; })() : ""}
       <div class="lc-chart"><canvas id="liveChart${k}"></canvas></div>
       <div class="lc-foot">${rodape}</div>
-      <div class="lc-mais">Fechamento anterior ${fmtNum2(i.anterior / u.div)} · toque de novo para voltar aos seis quadros</div>
+      <div class="lc-mais">Fechamento anterior ${fmtNum2(i.anterior / u.div)} · toque de novo para voltar aos quadros</div>
     </button>`;
   }).join("");
   Object.values(liveCharts).forEach(ch => ch.destroy());
