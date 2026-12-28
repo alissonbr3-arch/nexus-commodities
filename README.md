@@ -50,6 +50,17 @@ netlify deploy --prod --dir=.
 
 Acesse https://app.netlify.com/drop e arraste a pasta com o `index.html` por cima do site já existente (Site settings → mesmo site).
 
+## Análise da semana (página para o produtor e tela "Enviar preços")
+
+- `analise/AAAA-MM-DD/` — página pública de cada edição: áudios, cartão e PDFs. Abre para quem tem o link e pede para ficar
+  fora do Google (`netlify.toml` e meta robots). `analise/base/` tem o estilo, as fontes e o botão de tocar.
+- `analise/edicoes.json` — as 12 últimas edições. A tela "Enviar preços" usa a primeira.
+- Edição nova: `python3 ferramentas/analise/montar_edicao.py /caminho/AAAA-MM-DD` (pasta com `dados.json`,
+  `legenda-whatsapp.txt`, cartão, áudios e PDFs). O comando mexe só em `analise/`: confira com `git status`, faça o commit e
+  suba no `main`. O Netlify publica sozinho.
+- Os envios ficam em `nexus_email_log` com o tipo `WhatsApp Análise da semana (manual)` e a edição no fim do destinatário.
+  Não precisou de tabela, coluna nem bucket novo.
+
 ## Observação de segurança
 
 O arquivo contém a `anon key` do Supabase, que é pública por design (protegida pelas políticas de RLS do banco). Não há senhas nem chaves privadas neste diretório.

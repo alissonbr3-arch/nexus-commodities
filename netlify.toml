@@ -13,3 +13,9 @@
 [functions."enviar-relatorio-comissao-background"]
   node_bundler = "esbuild"
   external_node_modules = ["@sparticuz/chromium", "puppeteer-core"]
+
+# Análise da semana: abre para quem tem o link, mas fica fora do Google.
+[[headers]]
+  for = "/analise/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"

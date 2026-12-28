@@ -439,6 +439,25 @@ tr.neg-completo:hover > td { background: rgba(59,130,246,0.14); }
     .modal-actions { position: sticky; bottom: calc(-16px - env(safe-area-inset-bottom)); background: var(--card); padding: 10px 0 calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); margin-top: 14px; }
   }
 
+  /* Enviar preços: escolha do que mandar e a edição da análise da semana. */
+  .pe-modos { display: flex; gap: 4px; padding: 4px; margin: 0 0 14px; background: var(--card-alt); border: 1px solid var(--border); border-radius: 10px; width: fit-content; max-width: 100%; }
+  .pe-modos button { border: 0; background: none; color: var(--ink-soft); font: inherit; font-size: 13px; padding: 8px 14px; border-radius: 7px; cursor: pointer; }
+  .pe-modos button[aria-checked="true"] { background: var(--gold); color: #1a1305; font-weight: 600; }
+  :root[data-theme="light"] .pe-modos button[aria-checked="true"] { color: #fff; }
+  .pe-edicao { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin: 0 0 14px; }
+  .pe-edicao .cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+  .pe-edicao .tit { font-size: 15px; font-weight: 600; }
+  .pe-edicao .sub { font-size: 12.5px; color: var(--ink-soft); margin-top: 2px; }
+  .pe-edicao a.btn-ghost { display: inline-flex; align-items: center; justify-content: center; font-size: 13px; padding: 8px 14px; border-radius: 8px; text-decoration: none; }
+  .pe-arqs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  @media (max-width: 768px) {
+    .pe-modos { width: 100%; flex-direction: column; }
+    .pe-modos button { min-height: 44px; font-size: 15px; }
+    .pe-arqs > * { flex: 1 1 calc(50% - 8px); }
+    .pe-arqs .todos { flex-basis: 100%; }
+    #pe_proximo { width: 100%; min-height: 48px; }
+  }
+
   /* BARRA EMBAIXO (celular): Início, Negócios, + nova negociação, Embarques, Mais (abre o menu completo). */
   .bottom-nav, .topbar-logo { display: none; }
   @media (max-width: 768px) {
@@ -844,6 +863,19 @@ tr.neg-completo:hover > td { background: rgba(59,130,246,0.14); }
         <h2 class="page-title">Enviar preços</h2>
         <div class="page-sub">Seus preços, sua mensagem e sua lista: cada corretor tem a própria janela. Mande pelo WhatsApp pra cada cliente, um a um — nada sai automático.</div>
         <div class="panel-card" id="precoEnvioPanel">
+          <div class="pe-modos" role="radiogroup" aria-label="O que mandar">
+            <button type="button" role="radio" data-modo="precos" aria-checked="true" onclick="peMudarModo('precos')">Só os preços</button>
+            <button type="button" role="radio" data-modo="analise" aria-checked="false" onclick="peMudarModo('analise')">Só a análise da semana</button>
+            <button type="button" role="radio" data-modo="ambos" aria-checked="false" onclick="peMudarModo('ambos')">Preços com a análise</button>
+          </div>
+          <div id="pe_analise" style="display:none"></div>
+          <details id="pe_analise_edit" style="margin:0 0 12px;display:none">
+            <summary style="cursor:pointer;font-size:12.5px;color:var(--gold)">Editar texto da análise</summary>
+            <div class="hint" style="margin:8px 0">O sistema troca sozinho: <code>{{SAUDACAO}}</code>, <code>{{NOME}}</code>, <code>{{DATA}}</code> (dia da edição), <code>{{TITULO}}</code>, <code>{{PONTOS}}</code> (o resumo da semana), <code>{{CHAMADA}}</code>, <code>{{LINK}}</code> (a página com os áudios e o PDF) e <code>{{AVISO}}</code>. O texto salvo fica neste aparelho.</div>
+            <textarea id="pe_analise_texto" rows="11" style="width:100%;font:inherit;font-size:12.5px" oninput="precoEnvioPrevia()"></textarea>
+            <div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn-primary" onclick="peAnaliseSalvarTexto()">Salvar texto</button><button class="btn-ghost" onclick="peAnaliseTextoPadrao()">Voltar ao texto padrão</button><span id="pe_analise_texto_status" style="font-size:11.5px;color:var(--ink-soft)"></span></div>
+          </details>
+          <div id="pe_bloco_precos">
           <div class="hint">Confira a prévia e clique em "Enviar no meu WhatsApp": abre o WhatsApp do seu computador com a mensagem já escrita, é só apertar Enter. Não usa a conta da Nexus.</div>
           <div class="field-row pe-linha"><div class="field"><label>Soja disponível (R$/sc)</label><input type="number" step="0.01" id="pe_soja_disp" oninput="precoEnvioPrevia()"></div><div class="field"><label>Aviso antes do preço (opcional)</label><input type="text" id="pe_soja_disp_obs" list="pe_quals" placeholder="Ex.: vejo chance de" oninput="precoEnvioPrevia()" title="Ex.: vejo chance de / ideia de / podendo testar"></div><div></div><div></div></div>
           <div id="pe_soja_extras"></div>
@@ -876,10 +908,11 @@ tr.neg-completo:hover > td { background: rgba(59,130,246,0.14); }
             <textarea id="pe_texto" rows="9" style="width:100%;font:inherit;font-size:12.5px" oninput="precoEnvioPrevia()"></textarea>
             <div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn-primary" onclick="salvarTextoEnvio()">Salvar texto</button><button class="btn-ghost" onclick="precoEnvioTextoPadrao()">Voltar ao texto padrão</button><span id="pe_texto_status" style="font-size:11.5px;color:var(--ink-soft)"></span></div>
           </details>
+          </div>
           <div style="font-size:11px;color:var(--ink-soft);margin-bottom:4px">Prévia da mensagem</div>
-          <pre id="pe_previa" style="white-space:pre-wrap;background:var(--card-alt);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font:inherit;font-size:12.5px;margin:0 0 14px"></pre>
-          <div style="display:flex;align-items:center;gap:10px;margin:2px 0 6px;flex-wrap:wrap"><label style="font-size:12.5px;color:var(--ink-soft)">Abrir em:</label><select id="pe_abrir_em" onchange="precoEnvioMudarAbrirEm(this.value)" style="max-width:240px"><option value="web">WhatsApp Web (no navegador)</option><option value="app">Aplicativo WhatsApp (Mac/Windows)</option></select><button class="btn-ghost" onclick="precoEnvioTeste()" title="Abre o WhatsApp no número cadastrado em Equipe pra você, com a mensagem de exemplo">Testar no meu número</button></div>
-          <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--ink-soft);margin-bottom:4px"><span>Enviados hoje</span><span id="pe_prog_txt"></span></div>
+          <pre id="pe_previa" style="white-space:pre-wrap;overflow-wrap:anywhere;background:var(--card-alt);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font:inherit;font-size:12.5px;margin:0 0 14px"></pre>
+          <div style="display:flex;align-items:center;gap:10px;margin:2px 0 6px;flex-wrap:wrap"><label style="font-size:12.5px;color:var(--ink-soft)">Abrir em:</label><select id="pe_abrir_em" onchange="precoEnvioMudarAbrirEm(this.value)" style="max-width:240px"><option value="web">WhatsApp Web (no navegador)</option><option value="app">Aplicativo WhatsApp (celular, Mac ou Windows)</option></select><button class="btn-ghost" onclick="precoEnvioTeste()" title="Abre o WhatsApp no número cadastrado em Equipe pra você, com a mensagem de exemplo">Testar no meu número</button></div>
+          <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--ink-soft);margin-bottom:4px"><span id="pe_prog_rot">Enviados hoje</span><span id="pe_prog_txt"></span></div>
           <div class="ws-progress" style="margin-bottom:12px"><div class="bar" id="pe_prog_bar" style="width:0"></div></div>
           <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
             <select id="pe_corretor" onchange="renderPrecoEnvioLista()" style="max-width:220px" title="De quem são os clientes mostrados"></select>
@@ -893,9 +926,10 @@ tr.neg-completo:hover > td { background: rgba(59,130,246,0.14); }
               <option value="pendentes">Só quem ainda não recebeu hoje</option>
             </select>
             <span id="pe_contador" style="font-size:12px;color:var(--ink-soft)"></span>
+            <button type="button" class="btn-primary" id="pe_proximo" style="margin-left:auto" onclick="peAbrirProximo()"></button>
           </div>
           <div style="max-height:460px;overflow:auto"><table>
-            <thead><tr><th>Cliente</th><th>Chamar de</th><th>Telefone</th><th>Produtos</th><th>Hoje</th><th></th></tr></thead>
+            <thead><tr><th>Cliente</th><th>Chamar de</th><th>Telefone</th><th>Produtos</th><th id="pe_col_env">Hoje</th><th></th></tr></thead>
             <tbody id="pe_lista"></tbody>
           </table></div>
         </div>
@@ -3072,8 +3106,11 @@ async function briefingBaixar() {
 
 // ---------------- ENVIO DE PREÇOS AOS CLIENTES (WhatsApp, um a um) ----------------
 const PE_TIPOS_LOG = ["WhatsApp Preço do dia", "WhatsApp Preço do dia (manual)"];
-let precoEnvio = { dados: null, enviadosHoje: new Map() };
+let precoEnvio = { dados: null, enviadosHoje: new Map(), analiseEnviada: new Map() };
 async function loadPrecoEnvio() {
+  await Promise.all([loadPrecoEnvioDados(), loadAnaliseEnvio()]);
+}
+async function loadPrecoEnvioDados() {
   try {
     const { data: row } = await sb.from("nexus_preco_whatsapp_usuario").select("*").eq("user_id", currentUserId).maybeSingle();
     precoEnvio.dados = row || null;
@@ -3156,7 +3193,7 @@ function precoEnvioNome(nomeOuCliente) {
 function precoEnvioSaudacao(cod = 0) { const h = new Date().getHours(); return PE_SAUD[h < 12 ? "dia" : h < 18 ? "tarde" : "noite"][peMarcaPartes(cod).saud]; }
 // cod = marca do contato no dia; chave = id do contato (vai escondido, em caracteres invisíveis, no fim da 1ª linha)
 function precoEnvioMensagemPara(c, cod = 0, chave = null) {
-  const t = precoEnvioTemplate(cod).replace(/\{\{SAUDACAO\}\}/g, precoEnvioSaudacao(cod)).replace(/\{\{NOME\}\}/g, precoEnvioNome(c));
+  const t = peModeloDoModo(cod).replace(/\{\{SAUDACAO\}\}/g, precoEnvioSaudacao(cod)).replace(/\{\{NOME\}\}/g, precoEnvioNome(c));
   if (!t || !chave) return t;
   const i = t.indexOf("\n"); const inv = peInvisivel(chave);
   return i < 0 ? t + inv : t.slice(0, i) + inv + t.slice(i);
@@ -3173,8 +3210,8 @@ async function salvarTextoEnvio() {
 }
 function precoEnvioPrevia() {
   const el = document.getElementById("pe_previa"); if (!el) return;
-  const t = precoEnvioTemplate();
-  el.textContent = t ? t.replace(/\{\{SAUDACAO\}\}/g, precoEnvioSaudacao()).replace(/\{\{NOME\}\}/g, "Nome do cliente") : "Preencha ao menos um preço pra ver a mensagem.";
+  const t = peModeloDoModo();
+  el.textContent = t ? t.replace(/\{\{SAUDACAO\}\}/g, precoEnvioSaudacao()).replace(/\{\{NOME\}\}/g, "Nome do cliente") : peMotivoSemMensagem();
   renderPrecoEnvioLista();
 }
 async function salvarPrecoEnvio() {
@@ -3220,31 +3257,33 @@ function precoEnvioClientes() {
   const filtro = document.getElementById("pe_filtro")?.value || "todos", busca = (document.getElementById("pe_busca")?.value || "").trim().toLowerCase();
   return precoEnvioCarteira()
     .filter(c => !busca || String(c.nome || "").toLowerCase().includes(busca) || String(c.apelido || "").toLowerCase().includes(busca))
-    .filter(c => filtro === "todos" ? true : filtro === "soja" ? (c.flag_soja_disponivel || c.flag_soja_futuro) : filtro === "sd" ? c.flag_soja_disponivel : filtro === "sf" ? c.flag_soja_futuro : filtro === "milho" ? (c.flag_milho_disponivel || c.flag_milho_futuro) : !precoEnvio.enviadosHoje.has(c.id))
+    .filter(c => filtro === "todos" ? true : filtro === "soja" ? (c.flag_soja_disponivel || c.flag_soja_futuro) : filtro === "sd" ? c.flag_soja_disponivel : filtro === "sf" ? c.flag_soja_futuro : filtro === "milho" ? (c.flag_milho_disponivel || c.flag_milho_futuro) : !peJaRecebeu(c.id))
     .sort((a, b) => String(a.nome).localeCompare(String(b.nome), "pt-BR"));
 }
 function renderPrecoEnvioLista() {
   const body = document.getElementById("pe_lista"); if (!body) return;
   const lista = precoEnvioClientes();
-  const temMsg = !!precoEnvioTemplate();
+  const temMsg = !!peModeloDoModo();
   document.getElementById("pe_contador").textContent = `${lista.length} cliente${lista.length === 1 ? "" : "s"} na lista`;
-  const carteira = precoEnvioCarteira(), totalCom = carteira.length, feitos = carteira.filter(c => precoEnvio.enviadosHoje.has(c.id)).length;
+  const carteira = precoEnvioCarteira(), totalCom = carteira.length, feitos = carteira.filter(c => peJaRecebeu(c.id)).length;
   document.getElementById("pe_prog_txt").textContent = `${feitos} de ${totalCom}`;
   document.getElementById("pe_prog_bar").style.width = (totalCom ? Math.min(100, feitos / totalCom * 100) : 0) + "%";
+  const prox = temMsg ? lista.find(c => !peJaRecebeu(c.id)) : null, btProx = document.getElementById("pe_proximo");
+  btProx.style.display = prox ? "" : "none"; btProx.textContent = prox ? `Abrir o próximo: ${precoEnvioNome(prox)}` : "";
   body.innerHTML = lista.length === 0 ? `<tr class="empty-row"><td colspan="6">Nenhum cliente nesse filtro. Os clientes de cada corretor vêm do campo "Responsável" do cadastro.</td></tr>` : lista.map(c => {
-    const env = precoEnvio.enviadosHoje.get(c.id);
-    const hora = env ? new Date(env.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "";
+    const marcas = peMarcasDoCliente(c.id), env = peJaRecebeu(c.id);
     return `<tr><td>${escapeHtml(c.nome)}</td>
       <td><input type="text" value="${escapeHtml(c.apelido || "")}" placeholder="${escapeHtml(precoEnvioNome({ nome: c.nome }))}" title="Como chamar o cliente na mensagem. Em branco: usa o nome do cadastro." style="width:130px;padding:4px 8px;font-size:12px" onchange="precoEnvioSalvarApelido('${c.id}', this.value)"></td>
       <td>${escapeHtml(c.telefone)}</td><td>${flagBadgesHtmlLeitura(c)}</td>
-      <td>${env ? `<span style="color:var(--green)">&#10003; aberto ${hora}</span> · <button type="button" class="btn-edit-text" onclick="precoEnvioDesfazer('${c.id}')">desfazer</button>` : `<span style="color:var(--ink-soft)">—</span>`}</td>
-      <td style="white-space:nowrap"><button class="btn-primary" style="padding:5px 12px;font-size:12px" ${temMsg ? "" : "disabled"} title="Abre o WhatsApp do seu computador com a mensagem pronta" onclick="abrirPrecoNoWhatsapp('${c.id}')">${env ? "Abrir de novo" : "Enviar no meu WhatsApp"}</button></td></tr>`;
+      <td>${marcas.length ? `<span style="color:var(--green)">${marcas.map(m => "&#10003; " + m).join(" · ")}</span> · <button type="button" class="btn-edit-text" onclick="precoEnvioDesfazer('${c.id}')">desfazer</button>` : `<span style="color:var(--ink-soft)">—</span>`}</td>
+      <td style="white-space:nowrap"><button class="btn-primary" style="padding:5px 12px;font-size:12px" ${temMsg ? "" : "disabled"} title="Abre o WhatsApp do seu computador com a mensagem pronta" onclick="peAbrirNoWhatsapp('${c.id}')">${env ? "Abrir de novo" : "Enviar no meu WhatsApp"}</button></td></tr>`;
   }).join("");
 }
 function flagBadgesHtmlLeitura(c) { return WS_FLAGS.filter(f => c[f.campo]).map(f => `<span class="flag-badge ${f.grupo} active" title="${f.title}">${f.label}</span>`).join(" ") || `<span style="color:var(--ink-dim)">—</span>`; }
 // Abre o WhatsApp DO CORRETOR (o que estiver aberto no computador dele) com a mensagem pronta: é só apertar Enter.
 // Não usa a conta da Nexus. "WhatsApp Web" abre/reaproveita uma aba; "Aplicativo" abre o WhatsApp Desktop do Mac/Windows.
-function precoEnvioAbrirEm() { try { return localStorage.getItem("nexus_pe_abrir_em") || "web"; } catch { return "web"; } }
+// No celular o padrão é o aplicativo: o WhatsApp Web não abre conversa pelo navegador do telefone.
+function precoEnvioAbrirEm() { const padrao = /iPhone|iPad|Android/i.test(navigator.userAgent) ? "app" : "web"; try { return localStorage.getItem("nexus_pe_abrir_em") || padrao; } catch { return padrao; } }
 function precoEnvioMudarAbrirEm(v) { try { localStorage.setItem("nexus_pe_abrir_em", v); } catch {} }
 function precoEnvioAbrirWhats(telDigitos, texto) {
   const dig = String(telDigitos || "").replace(/\D/g, ""); const tel = dig.startsWith("55") && dig.length >= 12 ? dig : "55" + dig;
@@ -3254,11 +3293,13 @@ function precoEnvioAbrirWhats(telDigitos, texto) {
 }
 async function abrirPrecoNoWhatsapp(cadastroId) {
   const c = data.cadastros.find(x => x.id === cadastroId); if (!c) return;
-  if (!precoEnvioTemplate()) { alert("Preencha ao menos um preço."); return; }
+  if (!peModeloDoModo()) { alert(peMotivoSemMensagem()); return; }
+  const comAnalise = peModo === "ambos" ? analiseSemana.edicao.data : null;
   const cod = await peMarcaParaHoje(c.id);
   const msg = precoEnvioMensagemPara(c, cod, c.id);
   const tel = precoEnvioAbrirWhats(c.telefone, msg);
   await sb.from("nexus_email_log").insert({ negocio_id: null, tipo: "WhatsApp Preço do dia (manual)", destinatarios: `cadastro:${c.id} ${c.nome} (${tel}) marca:${cod}`, enviado_por: currentUserId, sucesso: true, erro: null });
+  if (comAnalise) await peAnaliseRegistrar(c, tel, comAnalise);
   await loadPrecoEnvio(); renderPrecoEnvioLista();
 }
 async function precoEnvioSalvarApelido(cadastroId, valor) {
@@ -3269,8 +3310,9 @@ async function precoEnvioSalvarApelido(cadastroId, valor) {
   precoEnvioPrevia();
 }
 async function precoEnvioDesfazer(cadastroId) {
-  if (!confirm("Desfazer a marcação de 'aberto' deste cliente hoje? (Não apaga nada do WhatsApp — só tira a marca na lista.)")) return;
-  await sb.from("nexus_email_log").delete().eq("tipo", "WhatsApp Preço do dia (manual)").like("destinatarios", `cadastro:${cadastroId} %`).gte("created_at", todayISO() + "T00:00:00-04:00");
+  if (!confirm(peModo === "analise" ? "Desfazer a marcação da análise deste cliente? (Não apaga nada do WhatsApp — só tira a marca na lista.)" : "Desfazer a marcação de 'aberto' deste cliente hoje? (Não apaga nada do WhatsApp — só tira a marca na lista.)")) return;
+  if (peModo !== "precos") await peAnaliseDesfazer(cadastroId);
+  if (peModo !== "analise") await sb.from("nexus_email_log").delete().eq("tipo", "WhatsApp Preço do dia (manual)").like("destinatarios", `cadastro:${cadastroId} %`).gte("created_at", todayISO() + "T00:00:00-04:00");
   await loadPrecoEnvio(); renderPrecoEnvioLista();
 }
 function precoEnvioTeste() {
@@ -3279,10 +3321,146 @@ function precoEnvioTeste() {
   if (dig.length < 10) { alert("Cadastre o seu telefone em Equipe pra testar no seu número."); return; }
   const cod = peHash("teste:" + currentUserId + todayISO()) % PE_NCOD;
   const msg = precoEnvioMensagemPara({ nome: eu.nome, flag_soja_disponivel: false }, cod, "teste:" + currentUserId);
-  if (!msg) { alert("Preencha ao menos um preço."); return; }
+  if (!msg) { alert(peMotivoSemMensagem()); return; }
   precoEnvioAbrirWhats(dig, "🧪 TESTE\n\n" + msg);
 }
-function renderPrecoEnvio() { renderPrecoVazamento(); precoEnvioMontarSeletorCorretor(); precoEnvioPreencherForm(); const sel = document.getElementById("pe_abrir_em"); if (sel) sel.value = precoEnvioAbrirEm(); precoEnvioPrevia(); }
+function renderPrecoEnvio() { renderPrecoVazamento(); precoEnvioMontarSeletorCorretor(); precoEnvioPreencherForm(); const sel = document.getElementById("pe_abrir_em"); if (sel) sel.value = precoEnvioAbrirEm(); renderAnaliseEnvio(); precoEnvioPrevia(); }
+
+// ---------------- ANÁLISE DA SEMANA (mesma lista e mesmo WhatsApp dos preços) ----------------
+// Pedido do Álisson em 28/12/2026. O link do WhatsApp só leva texto, então a mensagem leva o endereço de uma página com os
+// áudios, o cartão e o PDF (analise/AAAA-MM-DD, montada por ferramentas/analise/montar_edicao.py). peModo diz o que vai na
+// mensagem: "precos" (padrão, igual a antes), "analise" ou "ambos". O registro da análise é separado do de preços e vale
+// para a edição, não para o dia: quem recebeu na segunda continua marcado na quarta.
+const PE_TIPO_ANALISE = "WhatsApp Análise da semana (manual)";
+const PE_ANALISE_SITE = "https://painel.nexuscommoditiesms.com.br/analise/";
+const PE_ANALISE_TEXTO_PADRAO = "{{SAUDACAO}}, {{NOME}}!\n\n*Análise da semana, {{DATA}}*\n\n{{PONTOS}}\n\n{{CHAMADA}}\n{{LINK}}\n\n_{{AVISO}}_\n\n*Nexus Commodities*";
+let peModo = "precos";
+let analiseSemana = { edicao: null, lidaEm: 0, erro: false };
+async function loadAnaliseEnvio() {
+  if (Date.now() - analiseSemana.lidaEm > 5 * 60000) {
+    try {
+      const r = await fetch("/analise/edicoes.json", { cache: "no-store" });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const nova = (await r.json())[0] || null;
+      if (nova && analiseSemana.edicao && nova.data !== analiseSemana.edicao.data) peArquivos.clear();
+      analiseSemana = { edicao: nova, lidaEm: Date.now(), erro: false };
+    } catch (e) { if (!analiseSemana.edicao) analiseSemana.erro = true; } // sem rede: fica com a edição que já estava na tela
+  }
+  const ed = analiseSemana.edicao; if (!ed || !currentUserId) return;
+  const { data: logs, error } = await sb.from("nexus_email_log").select("destinatarios, created_at").eq("tipo", PE_TIPO_ANALISE).eq("sucesso", true).eq("enviado_por", currentUserId).like("destinatarios", `% edicao:${ed.data}`);
+  if (error) return;
+  precoEnvio.analiseEnviada = new Map();
+  (logs || []).forEach(l => { const m = /^cadastro:([0-9a-f-]{36}) /.exec(l.destinatarios || ""); if (m) precoEnvio.analiseEnviada.set(m[1], { at: l.created_at }); });
+}
+function peAnaliseTemAudio() { return analiseSemana.edicao.arquivos.some(a => a.tipo.startsWith("audio")); }
+function peAnaliseTitulo() { return analiseSemana.edicao.titulo.join(" "); }
+function peAnaliseTexto() {
+  const ed = analiseSemana.edicao; if (!ed) return "";
+  const audio = peAnaliseTemAudio(), [, mes, dia] = ed.data.split("-");
+  const troca = { DATA: `${dia}/${mes}`, TITULO: peAnaliseTitulo(), PONTOS: ed.pontos.map(p => "- " + p).join("\n"), LINK: PE_ANALISE_SITE + ed.data,
+    CHAMADA: audio ? "Ouça em 1 minuto ou abra o PDF:" : "A análise completa:", AVISO: (audio ? "Áudios com voz de IA. " : "") + "Preços de referência: confirme o do dia." };
+  let t = (document.getElementById("pe_analise_texto")?.value || "").trim() || PE_ANALISE_TEXTO_PADRAO;
+  if (!t.includes("{{LINK}}")) t += "\n\n{{LINK}}"; // sem o link, o produtor não chega nos áudios nem no PDF
+  return t.replace(/\{\{(DATA|TITULO|PONTOS|LINK|CHAMADA|AVISO)\}\}/g, (_, k) => troca[k]).replace(/\n{3,}/g, "\n\n").trim();
+}
+// Preços e análise numa mensagem só: a análise entra curta, antes da assinatura. Sem bolinhas, para não confundir a marca do contato.
+function peComAnalise(precos) {
+  const ass = "*Nexus Commodities*", aviso = (peAnaliseTemAudio() ? "Áudios com voz de IA. " : "") + "Na análise, os preços são de referência; os de hoje estão acima.";
+  const bloco = `*Análise da semana:* ${peAnaliseTitulo()}\n${PE_ANALISE_SITE + analiseSemana.edicao.data}\n_${aviso}_`;
+  return precos.endsWith(ass) ? `${precos.slice(0, -ass.length).trimEnd()}\n\n${bloco}\n\n${ass}` : `${precos}\n\n${bloco}`;
+}
+// Mensagem do modo escolhido, ainda com {{SAUDACAO}} e {{NOME}}. Vazia quando falta preço ou edição.
+function peModeloDoModo(cod = 0) {
+  if (peModo === "analise") return peAnaliseTexto();
+  const p = precoEnvioTemplate(cod);
+  return peModo === "precos" ? p : p && analiseSemana.edicao ? peComAnalise(p) : "";
+}
+function peMotivoSemMensagem() { return peModo !== "precos" && !analiseSemana.edicao ? "Ainda não há análise da semana no app." : "Preencha ao menos um preço pra ver a mensagem."; }
+function peJaRecebeu(id) { return (peModo === "analise" || precoEnvio.enviadosHoje.has(id)) && (peModo === "precos" || precoEnvio.analiseEnviada.has(id)); }
+function peMarcasDoCliente(id) {
+  const p = precoEnvio.enviadosHoje.get(id), a = precoEnvio.analiseEnviada.get(id), hm = iso => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  const quando = iso => { const d = new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }); return (d === new Date().toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) ? "" : d + " ") + hm(iso); };
+  const m = [];
+  if (p && peModo !== "analise") m.push(`${peModo === "ambos" ? "preços" : "aberto"} ${hm(p.at)}`);
+  if (a && peModo !== "precos") m.push(`${peModo === "ambos" ? "análise" : "aberto"} ${quando(a.at)}`);
+  return m;
+}
+function peMudarModo(modo) { peModo = modo; renderAnaliseEnvio(); precoEnvioPrevia(); }
+function peAbrirNoWhatsapp(id) { return peModo === "analise" ? abrirAnaliseNoWhatsapp(id) : abrirPrecoNoWhatsapp(id); }
+function peAbrirProximo() { const c = precoEnvioClientes().find(x => !peJaRecebeu(x.id)); if (c) return peAbrirNoWhatsapp(c.id); }
+async function abrirAnaliseNoWhatsapp(cadastroId) {
+  const c = data.cadastros.find(x => x.id === cadastroId), ed = analiseSemana.edicao; if (!c) return;
+  if (!ed) { alert(peMotivoSemMensagem()); return; }
+  // Sem a assinatura do "Descobrir vazamento": a análise é feita para o produtor repassar. O preço, que é o que vaza, segue marcado.
+  const tel = precoEnvioAbrirWhats(c.telefone, precoEnvioMensagemPara(c, peHash(c.id + todayISO()) % PE_NCOD));
+  await peAnaliseRegistrar(c, tel, ed.data);
+  await loadPrecoEnvio(); renderPrecoEnvioLista();
+}
+async function peAnaliseRegistrar(c, tel, edicao) {
+  const { error } = await sb.from("nexus_email_log").insert({ negocio_id: null, tipo: PE_TIPO_ANALISE, destinatarios: `cadastro:${c.id} ${c.nome} (${tel}) edicao:${edicao}`, enviado_por: currentUserId, sucesso: true, erro: null });
+  if (error) alert("A mensagem abriu, mas não consegui marcar a análise como enviada: " + error.message);
+}
+async function peAnaliseDesfazer(cadastroId) {
+  const ed = analiseSemana.edicao; if (!ed) return;
+  await sb.from("nexus_email_log").delete().eq("tipo", PE_TIPO_ANALISE).eq("enviado_por", currentUserId).like("destinatarios", `cadastro:${cadastroId} % edicao:${ed.data}`);
+}
+function peAnaliseSalvarTexto() {
+  const t = document.getElementById("pe_analise_texto").value.trim(), st = document.getElementById("pe_analise_texto_status");
+  try { if (!t || t === PE_ANALISE_TEXTO_PADRAO) localStorage.removeItem("nexus_pe_analise_texto"); else localStorage.setItem("nexus_pe_analise_texto", t); st.style.color = "var(--green)"; st.textContent = "Texto salvo neste aparelho"; }
+  catch { st.style.color = "var(--red)"; st.textContent = "Este navegador não deixou salvar. O texto vale até fechar a tela."; }
+}
+function peAnaliseTextoPadrao() { document.getElementById("pe_analise_texto").value = PE_ANALISE_TEXTO_PADRAO; precoEnvioPrevia(); }
+function renderAnaliseEnvio() {
+  const box = document.getElementById("pe_analise"); if (!box) return;
+  const ed = analiseSemana.edicao, com = peModo !== "precos";
+  document.querySelectorAll(".pe-modos button").forEach(b => b.setAttribute("aria-checked", String(b.dataset.modo === peModo)));
+  document.getElementById("pe_bloco_precos").style.display = peModo === "analise" ? "none" : "";
+  document.getElementById("pe_analise_edit").style.display = peModo === "analise" && ed ? "" : "none";
+  document.getElementById("pe_prog_rot").textContent = peModo === "precos" ? "Enviados hoje" : peModo === "analise" ? "Receberam esta análise" : "Receberam os preços de hoje e a análise";
+  document.getElementById("pe_col_env").textContent = com ? "Enviado" : "Hoje";
+  document.querySelector('#pe_filtro option[value="pendentes"]').textContent = peModo === "precos" ? "Só quem ainda não recebeu hoje" : peModo === "analise" ? "Só quem ainda não recebeu esta análise" : "Só quem ainda falta receber";
+  const txt = document.getElementById("pe_analise_texto");
+  if (!txt.value) { let salvo = ""; try { salvo = localStorage.getItem("nexus_pe_analise_texto") || ""; } catch {} txt.value = salvo || PE_ANALISE_TEXTO_PADRAO; }
+  box.style.display = com ? "" : "none";
+  if (!com) return;
+  if (!ed) { box.innerHTML = `<div class="pe-edicao"><div class="tit">Nenhuma análise no app</div><div class="sub">${analiseSemana.erro ? "Não consegui ler as edições. Confira a internet e abra a tela de novo." : "A edição entra aqui na segunda de manhã."}</div></div>`; return; }
+  const dias = Math.round((new Date(todayISO() + "T12:00:00") - new Date(ed.data + "T12:00:00")) / 86400000);
+  const compartilha = peAnalisePodeCompartilhar();
+  const rot = { "audio-mercado": "Áudio do mercado", "audio-clima": "Áudio do clima", "cartao": "Cartão", "pdf-analise": "PDF da análise", "pdf-morning": "PDF do morning call" };
+  box.innerHTML = `<div class="pe-edicao"><div class="cab"><div><div class="tit">${escapeHtml(peAnaliseTitulo())}</div>
+      <div class="sub"${dias > 6 ? ' style="color:var(--red)"' : ""}>${dias > 6 ? `&#9888; Edição de ${fmtDate(ed.data)}, de ${dias} dias atrás. Confira antes de mandar.` : `Edição de ${fmtDate(ed.data)}`}</div></div>
+      <a class="btn-ghost" href="/analise/${ed.data}" target="_blank" rel="noopener">Ver a página</a></div>
+    <div class="sub" style="margin-top:10px">${compartilha ? "Se preferir mandar o arquivo em si, compartilhe daqui:" : "Se preferir mandar o arquivo em si, baixe daqui e arraste para a conversa:"}</div>
+    <div class="pe-arqs">${ed.arquivos.map(a => compartilha
+      ? `<button type="button" class="btn-ghost" data-rot="${rot[a.tipo] || "Arquivo"}" onclick="peAnaliseCompartilhar('${a.tipo}', this)">${rot[a.tipo] || "Arquivo"}</button>`
+      : `<a class="btn-ghost" href="/analise/${ed.data}/${a.arquivo}" download="${a.salvarComo}">${rot[a.tipo] || "Arquivo"}</a>`).join("")}${compartilha && ed.arquivos.length > 1 ? `<button type="button" class="btn-ghost todos" data-rot="Todos juntos" onclick="peAnaliseCompartilhar('todos', this)">Todos juntos</button>` : ""}</div></div>`;
+}
+// Folha de compartilhar do aparelho com o arquivo de verdade. O navegador só abre a folha logo depois do toque: se o arquivo
+// demorar a baixar, o botão avisa e o segundo toque compartilha na hora.
+const peArquivos = new Map(); // tipo -> File
+function peAnalisePodeCompartilhar() { try { return matchMedia("(pointer: coarse)").matches && !!navigator.canShare && navigator.canShare({ files: [new File(["x"], "x.pdf", { type: "application/pdf" })] }); } catch { return false; } }
+async function peAnaliseCompartilhar(tipo, btn) {
+  const ed = analiseSemana.edicao; if (!ed || btn.disabled) return;
+  const arqs = ed.arquivos.filter(a => tipo === "todos" || a.tipo === tipo), voltar = () => { btn.disabled = false; btn.textContent = btn.dataset.rot; };
+  try {
+    if (arqs.some(a => !peArquivos.has(a.tipo))) {
+      btn.disabled = true; btn.textContent = "Preparando…";
+      await Promise.all(arqs.filter(a => !peArquivos.has(a.tipo)).map(async a => {
+        const r = await fetch(`/analise/${ed.data}/${a.arquivo}`); if (!r.ok) throw new Error("o arquivo não abriu");
+        peArquivos.set(a.tipo, new File([await r.blob()], a.salvarComo, { type: { mp3: "audio/mpeg", jpg: "image/jpeg", pdf: "application/pdf" }[a.arquivo.split(".").pop()] }));
+      }));
+      btn.disabled = false;
+    }
+    const files = arqs.map(a => peArquivos.get(a.tipo));
+    if (!navigator.canShare({ files })) { voltar(); alert("Este aparelho não compartilha esses arquivos juntos. Mande um de cada vez."); return; }
+    await navigator.share({ files }); voltar();
+  } catch (e) {
+    voltar();
+    if (e.name === "AbortError") return; // fechou a folha sem escolher ninguém
+    if (e.name === "NotAllowedError") { btn.textContent = "Pronto, toque de novo"; return; }
+    alert("Não consegui compartilhar: " + e.message);
+  }
+}
 
 // ---------------- MARCA POR CONTATO / DESCOBRIR VAZAMENTO ----------------
 // Pedido do Álisson em 17/11/2026: o preço estava chegando no concorrente. Cada contato recebe, a cada dia, uma versão

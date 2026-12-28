@@ -18,6 +18,7 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== "GET" || url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith("/analise")) return; // análise da semana: áudio toca em pedaços e PDF pesa, não vai pro cache do app
   event.respondWith(
     fetch(event.request, { cache: "no-store" }) // sem o cache HTTP do navegador: o app sempre abre a última versão publicada
       .then((resp) => {

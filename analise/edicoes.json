@@ -1,0 +1,55 @@
+[
+ {
+  "data": "2026-12-28",
+  "titulo": [
+   "Chicago abre em queda.",
+   "Olho no prêmio."
+  ],
+  "pontos": [
+   "Chicago abre em queda: soja março a US$ 12,55 hoje cedo, perto de R$ 2,70 a menos por saca na nossa conta",
+   "O motivo é a China. O contrapeso pode ser o prêmio",
+   "São Gabriel: soja R$ 145,50 (21/12) e milho R$ 49,50 (28/12)"
+  ],
+  "arquivos": [
+   {
+    "tipo": "audio-mercado",
+    "nome": "Mercado em 1 minuto",
+    "arquivo": "mercado.mp3",
+    "salvarComo": "Mercado em 1 minuto - Nexus - 28-12-2026.mp3",
+    "bytes": 679806,
+    "segundos": 56.1
+   },
+   {
+    "tipo": "audio-clima",
+    "nome": "Clima em 1 minuto",
+    "arquivo": "clima.mp3",
+    "salvarComo": "Clima em 1 minuto - Nexus - 28-12-2026.mp3",
+    "bytes": 680433,
+    "segundos": 56.2
+   },
+   {
+    "tipo": "cartao",
+    "nome": "Cartão da semana",
+    "arquivo": "cartao.jpg",
+    "salvarComo": "Cartao da semana Nexus - 28-12-2026.jpg",
+    "bytes": 239621
+   },
+   {
+    "tipo": "pdf-analise",
+    "nome": "Análise da semana",
+    "arquivo": "analise.pdf",
+    "salvarComo": "Analise da semana Nexus - 28-12-2026.pdf",
+    "bytes": 543778,
+    "paginas": 1
+   },
+   {
+    "tipo": "pdf-morning",
+    "nome": "Morning call da semana",
+    "arquivo": "morning-call.pdf",
+    "salvarComo": "Morning call da semana Nexus - 28-12-2026.pdf",
+    "bytes": 545908,
+    "paginas": 2
+   }
+  ]
+ }
+]
