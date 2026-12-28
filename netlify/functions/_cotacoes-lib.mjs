@@ -134,6 +134,13 @@ export async function milhoB3VigenteTradingView(agora = new Date()) {
   const v = vivos[0], m = v.s.match(/CCM([FHKNUX])(\d{4})$/), mes = LETRAS_B3.find(x => x[0] === m[1])[1];
   return { ultima: v.close, pct: v.pct, mes: `B3 ${mes}/${m[2].slice(2)}`, data: local.toISOString().slice(0, 10), hora: local.toISOString().slice(11, 16), dia: local.getUTCDay() };
 }
+// Cotação de um contrato na consulta aberta da própria B3 (atraso de 15 min): preço e variação % contra o ajuste anterior.
+async function cotacaoB3(simbolo) {
+  const r = await fetch(`https://cotacao.b3.com.br/mds/api/v1/instrumentQuotation/${simbolo}`, { headers: { "User-Agent": UA_TV }, signal: AbortSignal.timeout(5000) });
+  const q = r.ok && (await r.json())?.Trad?.find(t => t?.scty?.symb === simbolo)?.scty?.SctyQtn;
+  if (!q || !(q.curPrc > 0) || typeof q.prcFlcn !== "number") return null;
+  return { ultima: q.curPrc, anterior: Math.round(q.curPrc / (1 + q.prcFlcn / 100) * 100) / 100 };
+}
 const UA_TV = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36";
 // Os próximos vencimentos do milho B3 que ainda não venceram, do mais perto pro mais longe, pelo mesmo scanner.
 // O primeiro é sempre o mesmo contrato que o card CCM usa. "horario" é a última atualização do contrato (segundos);
@@ -149,14 +156,16 @@ export async function proximosMilhoB3TradingView(quantos = 2, agora = new Date()
   const vence = Object.fromEntries((await pedir(todos, ["expiration"])).map(d => [d.s, Number(d.d?.[0])]));
   const vivos = Object.keys(vence).filter(s => vence[s] >= hojeNum).sort((a, b) => vence[a] - vence[b]).slice(0, quantos + 1);
   if (!vivos.length) return [];
-  // Preço e variação num pedido só deles, igual ao da cotacao-bolsa.mjs, que bate com o fechamento anterior mostrado no TradingView (o pedido antigo, com "expiration", não batia).
-  const [precos, horas] = await Promise.all([pedir(vivos, ["close", "change_abs", "pricescale", "minmov"]), pedir(vivos, ["last_bar_update_time"]).catch(() => [])]);
+  // O scanner responde ora com o ajuste, ora com o último negócio da véspera como fechamento anterior (em 28/12/26, Jan/27:
+  // 67,70 ou 67,86 para o mesmo pedido). Por isso preço e variação vêm da B3 (ajuste), e o scanner fica de reserva.
+  const [precos, horas] = await Promise.all([pedir(vivos, ["close", "change_abs"]), pedir(vivos, ["last_bar_update_time"]).catch(() => [])]);
   const horaDe = Object.fromEntries(horas.map(d => [d.s, Number(d.d?.[0]) || null]));
-  return precos.map(d => {
+  const lista = precos.map(d => {
     const m = String(d.s).match(/CCM([FHKNUX])(\d{4})$/), mes = m && LETRAS_B3.find(x => x[0] === m[1]);
     const ultima = Number(d.d?.[0]), mudou = d.d?.[1];
-    return mes && { mes: mes[1], mesNum: mes[2], ano: Number(m[2]), ultima, anterior: mudou == null ? ultima : ultima - Number(mudou), vence: vence[d.s], horario: horaDe[d.s] || null };
+    return mes && { simbolo: `CCM${m[1]}${m[2].slice(2)}`, mes: mes[1], mesNum: mes[2], ano: Number(m[2]), ultima, anterior: mudou == null ? ultima : ultima - Number(mudou), vence: vence[d.s], horario: horaDe[d.s] || null };
   }).filter(x => x && x.ultima > 0).sort((a, b) => a.vence - b.vence).slice(0, quantos);
+  return Promise.all(lista.map(async c => { const b3 = await cotacaoB3(c.simbolo).catch(() => null); return b3 ? { ...c, ...b3, ajuste: true } : c; }));
 }
 async function atualizarMilhoB3PeloTradingView(sbHeaders, motivo) {
   const v = await milhoB3VigenteTradingView().catch(() => null);

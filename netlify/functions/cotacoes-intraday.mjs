@@ -63,7 +63,7 @@ async function milhoB3() {
 }
 
 // Reserva: o Notícias Agrícolas recusa os servidores do Netlify desde 12/11/2026. Aí os dois vencimentos vêm do
-// TradingView, com a variação contra o fechamento anterior de lá. O primeiro é o mesmo contrato do card CCM, então o
+// TradingView e da consulta da B3, com a variação contra o ajuste anterior. O primeiro é o mesmo contrato do card CCM, então o
 // preço de São Gabriel do NexusConsult e o do resto do painel usam o mesmo vencimento.
 const LOCAL = seg => new Date(seg * 1000 - 4 * 3600 * 1000).toISOString(); // Campo Grande = UTC-4
 async function historicoCCM(contrato, hoje, aberto) {
@@ -87,7 +87,7 @@ export async function milhoB3Reserva(agora = new Date()) {
   return contratos.map((c, k) => {
     const dia = c.horario ? LOCAL(c.horario).slice(0, 10) : null, ddmm = dia && `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
     const obs = !dia ? (aberto ? `Último preço · atraso de 15 min · ${hora}` : "Último preço do pregão")
-      : dia === hoje && aberto ? `Preço do dia · atraso de 15 min · ${hora} · ref. fechamento anterior` : `Último preço de ${ddmm}`;
+      : dia === hoje && aberto ? `Preço do dia · atraso de 15 min · ${hora} · ref. ${c.ajuste ? "ajuste" : "fechamento"} anterior` : `Último preço de ${ddmm}`;
     return { codigo: "CCM-" + (k + 1), nome: `Milho B3 ${c.mes}/${String(c.ano).slice(2)}`, grupo: "B3", preco: c.ultima, anterior: c.anterior, variacao: c.ultima - c.anterior,
       pct: c.anterior ? (c.ultima / c.anterior - 1) * 100 : 0, horario: c.horario, serie: k ? [] : serie1, fechamentos: true, obs };
   });
