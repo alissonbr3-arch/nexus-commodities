@@ -127,6 +127,7 @@
   .live-card .lc-var.up { color: var(--green); } .live-card .lc-var.down { color: var(--red); }
   .live-card .lc-saca { font-size: 15px; color: var(--ink-soft); margin-top: 8px; } .live-card .lc-saca b { color: var(--ink); }
   .live-card .lc-chart { flex: 1; min-height: 40px; position: relative; margin-top: 12px; }
+  .live-card .lc-sem { font-size: 13px; color: var(--ink-dim); }
   .live-card .lc-foot { font-size: 12px; color: var(--ink-dim); margin-top: 8px; }
 
   /* NexusConsult — quadro de cotações (no formato das plataformas de cotação: bolsa + FOB/FAS porto + praça) */
@@ -1221,7 +1222,7 @@ function renderLiveTv() {
       <div class="lc-var ${sub}">${seta} ${fmtSigned(i.variacao / u.div)} (${fmtSigned(i.pct)}%)</div>
       <div class="lc-saca">${saca ? `≈ R$ <b>${fmtNum2(saca)}</b> / saca de 60 kg` : "&nbsp;"}</div>
       ${i.grupo === "Soja" ? (() => { const pr = Number(((dadosTv.cot || []).find(c => c.codigo === i.codigo) || {}).premio); return `<div class="lc-saca" style="margin-top:3px">${pr ? `Prêmio (basis): <b>${pr > 0 ? "+" : ""}US$ ${fmtNum2(pr)}</b>/bu` : "&nbsp;"}</div>`; })() : ""}
-      <div class="lc-chart"><canvas id="liveChart${k}"></canvas></div>
+      <div class="lc-chart">${i.serie.length ? `<canvas id="liveChart${k}"></canvas>` : `<span class="lc-sem">Sem histórico deste vencimento ainda</span>`}</div>
       <div class="lc-foot">${rodape}</div>
       <div class="lc-mais">Fechamento anterior ${fmtNum2(i.anterior / u.div)} · toque de novo para voltar aos quadros</div>
     </button>`;

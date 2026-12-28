@@ -134,6 +134,25 @@ export async function milhoB3VigenteTradingView(agora = new Date()) {
   const v = vivos[0], m = v.s.match(/CCM([FHKNUX])(\d{4})$/), mes = LETRAS_B3.find(x => x[0] === m[1])[1];
   return { ultima: v.close, pct: v.pct, mes: `B3 ${mes}/${m[2].slice(2)}`, data: local.toISOString().slice(0, 10), hora: local.toISOString().slice(11, 16), dia: local.getUTCDay() };
 }
+// Os próximos vencimentos do milho B3 que ainda não venceram, do mais perto pro mais longe, pelo mesmo scanner.
+// O primeiro é sempre o mesmo contrato que o card CCM usa. "horario" é a última atualização do contrato (segundos);
+// vem numa consulta à parte, pra que os preços não dependam dela.
+export async function proximosMilhoB3TradingView(quantos = 2, agora = new Date()) {
+  const local = new Date(agora.getTime() - 4 * 3600 * 1000), ano = local.getUTCFullYear();
+  const hojeNum = Number(local.toISOString().slice(0, 10).replace(/-/g, ""));
+  const tickers = [ano, ano + 1].flatMap(a => LETRAS_B3.map(([l]) => `BMFBOVESPA:CCM${l}${a}`));
+  const pedir = async columns => (await (await fetch("https://scanner.tradingview.com/futures/scan", {
+    method: "POST", headers: { "Content-Type": "application/json", "User-Agent": "Mozilla/5.0" },
+    body: JSON.stringify({ symbols: { tickers }, columns }),
+  })).json()).data || [];
+  const [precos, horas] = await Promise.all([pedir(["close", "change_abs", "expiration"]), pedir(["last_bar_update_time"]).catch(() => [])]);
+  const horaDe = Object.fromEntries(horas.map(d => [d.s, Number(d.d?.[0]) || null]));
+  return precos.map(d => {
+    const m = String(d.s).match(/CCM([FHKNUX])(\d{4})$/), mes = m && LETRAS_B3.find(x => x[0] === m[1]);
+    const ultima = Number(d.d?.[0]), mudou = d.d?.[1];
+    return mes && { mes: mes[1], mesNum: mes[2], ano: Number(m[2]), ultima, anterior: mudou == null ? ultima : ultima - Number(mudou), vence: Number(d.d?.[2]), horario: horaDe[d.s] || null };
+  }).filter(x => x && x.ultima > 0 && x.vence >= hojeNum).sort((a, b) => a.vence - b.vence).slice(0, quantos);
+}
 async function atualizarMilhoB3PeloTradingView(sbHeaders, motivo) {
   const v = await milhoB3VigenteTradingView().catch(() => null);
   if (!v) return { codigo: "CCM", ok: false, erro: `${motivo}; TradingView sem dados` };

@@ -16,7 +16,7 @@ function json(body, status = 200) {
   });
 }
 
-import { pregaoB3Aberto } from "./_cotacoes-lib.mjs";
+import { pregaoB3Aberto, proximosMilhoB3TradingView } from "./_cotacoes-lib.mjs";
 
 // Milho B3: os dois próximos vencimentos, pulando o que vence no mês corrente (em novembro/26 = Janeiro e Março;
 // o de Novembro sai do quadro no próprio mês do vencimento). Fechamentos e histórico vêm do Notícias
@@ -62,6 +62,37 @@ async function milhoB3() {
   });
 }
 
+// Reserva: o Notícias Agrícolas recusa os servidores do Netlify desde 12/11/2026. Aí os dois vencimentos vêm do
+// TradingView, com a variação contra o fechamento anterior de lá. O primeiro é o mesmo contrato do card CCM, então o
+// preço de São Gabriel do NexusConsult e o do resto do painel usam o mesmo vencimento.
+const LOCAL = seg => new Date(seg * 1000 - 4 * 3600 * 1000).toISOString(); // Campo Grande = UTC-4
+async function historicoCCM(contrato, hoje, aberto) {
+  // O histórico guarda só o vencimento da vez. Ele troca por volta do dia 15 (até 17, se cair no fim de semana), então
+  // vale para este contrato o que é posterior ao vencimento do anterior, dois meses antes.
+  const chave = process.env.SUPABASE_SERVICE_ROLE_KEY, base = "https://ixvdltjiswgcyxikxskr.supabase.co";
+  if (!chave) return [];
+  const troca = new Date(Date.UTC(contrato.ano, contrato.mesNum - 3, 17)).toISOString().slice(0, 10);
+  const r = await fetch(`${base}/rest/v1/nexus_cotacoes_historico?codigo=eq.CCM&data=gt.${troca}&data=${aberto ? "lt" : "lte"}.${hoje}&select=data,ultima&order=data.desc&limit=20`, { headers: { apikey: chave, Authorization: `Bearer ${chave}` } });
+  if (!r.ok) return [];
+  const linhas = (await r.json()).reverse().map(l => ({ data: String(l.data), v: Number(l.ultima) })).filter(l => l.v > 0);
+  // dia sem pregão (feriado) fica gravado com o mesmo preço da véspera: não vira ponto do gráfico
+  return linhas.filter((l, i) => !i || l.v !== linhas[i - 1].v).slice(-12).map(l => ({ rotulo: `${l.data.slice(8, 10)}/${l.data.slice(5, 7)}`, v: l.v }));
+}
+export async function milhoB3Reserva(agora = new Date()) {
+  const contratos = await proximosMilhoB3TradingView(2, agora);
+  if (!contratos.length) return [];
+  const local = LOCAL(agora.getTime() / 1000), hoje = local.slice(0, 10), hora = local.slice(11, 16);
+  const aberto = pregaoB3Aberto({ data: "0000-00-00" }, agora);
+  const serie1 = await historicoCCM(contratos[0], hoje, aberto).catch(() => []);
+  return contratos.map((c, k) => {
+    const dia = c.horario ? LOCAL(c.horario).slice(0, 10) : null, ddmm = dia && `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
+    const obs = !dia ? (aberto ? `Último preço · atraso de 15 min · ${hora}` : "Último preço do pregão")
+      : dia === hoje && aberto ? `Preço do dia · atraso de 15 min · ${hora} · ref. fechamento anterior` : `Último preço de ${ddmm}`;
+    return { codigo: "CCM-" + (k + 1), nome: `Milho B3 ${c.mes}/${String(c.ano).slice(2)}`, grupo: "B3", preco: c.ultima, anterior: c.anterior, variacao: c.ultima - c.anterior,
+      pct: c.anterior ? (c.ultima / c.anterior - 1) * 100 : 0, horario: c.horario, serie: k ? [] : serie1, fechamentos: true, obs };
+  });
+}
+
 export default async () => {
   const respostas = await Promise.allSettled(ATIVOS.map(async a => {
     const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(a.codigo)}?interval=5m&range=1d`, {
@@ -77,7 +108,8 @@ export default async () => {
     return { ...a, preco, anterior, variacao: anterior ? preco - anterior : 0, pct: anterior ? ((preco - anterior) / anterior) * 100 : 0, horario: meta.regularMarketTime || null, serie };
   }));
   const itens = respostas.filter(r => r.status === "fulfilled").map(r => r.value);
-  const b3 = await milhoB3().catch(() => []);
+  let b3 = await milhoB3().catch(() => []);
+  if (!b3.length) b3 = await milhoB3Reserva().catch(() => []);
   itens.push(...b3);
   if (!itens.length) return json({ ok: false, erro: "Nenhuma cotação respondeu." }, 502);
   return json({ ok: true, itens, atualizado_em: new Date().toISOString() });
