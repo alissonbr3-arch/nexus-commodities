@@ -1421,30 +1421,46 @@ const RADIOS = [
   { id: "jpfloripa", nome: "Jovem Pan Floripa", url: "https://live.paineldj.com.br/proxy/jfloripa?mp=/stream" },
   { id: "sertanejo", nome: "Sertaneja 106.7", url: "https://sc4s.cdn.upx.com:8067/stream" },
   { id: "buteco", nome: "Buteco Sertanejo", url: "https://stream.zeno.fm/6kumndewqbruv" },
-  { id: "house", nome: "House (Ibiza Deep House)", url: "https://stream.zeno.fm/lwv6zqgtv1dtv" },
+  { id: "house", nome: "House (Ibiza Live Radio)", url: "https://streaming.broadcast.radio/ibiza-live-radio" }, // Ibiza Live Radio, endereço do site oficial; a Ibiza Deep House saiu do ar (30/12/2026)
   { id: "lounge", nome: "Lounge (Café del Mar)", url: "https://streams.radio.co/se1a320b47/listen" },
   { id: "indiefolk", nome: "Indie Folk Mix", url: "https://ice1.somafm.com/folkfwd-128-mp3" },
 ];
-const radio = { audio: null, ligado: false, tentativa: 0, timer: null, atual: RADIOS[0] };
+const radio = { audio: null, ligado: false, tentativa: 0, timer: null, vigia: null, atual: RADIOS[0] };
 function radioUI(estado) {
   const b = document.getElementById("radioBtn"); if (!b) return;
   b.className = "radio-btn" + (estado === "tocando" ? " on" : estado === "erro" ? " erro" : "");
   b.textContent = estado === "tocando" ? "Rádio tocando" : estado === "conectando" ? "Conectando…" : estado === "erro" ? "Rádio fora do ar, tentando" : "Ligar rádio";
 }
 function radioIniciar() {
-  clearTimeout(radio.timer);
+  clearTimeout(radio.timer); clearInterval(radio.vigia);
   if (!radio.audio) {
     radio.audio = new Audio();
     radio.audio.preload = "none";
     radio.audio.addEventListener("playing", () => { radio.tentativa = 0; radioUI("tocando"); });
-    const cair = () => { if (!radio.ligado) return; radioUI("erro"); radio.timer = setTimeout(radioIniciar, Math.min(30000, 3000 * ++radio.tentativa)); };
-    radio.audio.addEventListener("error", cair); radio.audio.addEventListener("stalled", cair); radio.audio.addEventListener("ended", cair);
+    // "stalled" não derruba mais a rádio: ele dispara em qualquer engasgo de 3 s da internet, mesmo com som tocando.
+    radio.audio.addEventListener("error", radioCaiu); radio.audio.addEventListener("ended", radioCaiu);
   }
   radio.audio.volume = Math.max(0, Math.min(1, Number(document.getElementById("radioVol").value) / 100));
   const base = radio.atual.url; radio.audio.src = base + (base.includes("?") ? "&" : "?") + "t=" + Date.now(); // novo pedido = sem buffer velho
   radioUI("conectando");
   const p = radio.audio.play();
-  if (p && p.catch) p.catch(() => { radioUI("desligado"); }); // bloqueado até haver um clique
+  if (p && p.catch) p.catch((e) => {
+    if (e && e.name === "NotAllowedError") { clearInterval(radio.vigia); radioUI("desligado"); } // bloqueado até haver um clique
+    else if (!e || e.name !== "AbortError") radioCaiu(); // AbortError = trocou de rádio no meio, não é falha
+  });
+  // Vigia: só reconecta se o som ficar 20 s sem andar.
+  let pos = -1, parado = 0;
+  radio.vigia = setInterval(() => {
+    const agora = radio.audio.currentTime;
+    if (agora !== pos) { pos = agora; parado = 0; return; }
+    parado += 5; if (parado >= 20) radioCaiu();
+  }, 5000);
+}
+function radioCaiu() {
+  if (!radio.ligado) return;
+  clearTimeout(radio.timer); clearInterval(radio.vigia);
+  radioUI("erro");
+  radio.timer = setTimeout(radioIniciar, Math.min(30000, 3000 * ++radio.tentativa));
 }
 function alternarRadio() {
   // Estado "ligado" restaurado mas o navegador bloqueou o som: o clique serve pra começar, não pra desligar.
@@ -1452,7 +1468,7 @@ function alternarRadio() {
   radio.ligado = !radio.ligado;
   try { localStorage.setItem("nexus_tv_radio", radio.ligado ? "1" : "0"); } catch {}
   if (radio.ligado) radioIniciar();
-  else { clearTimeout(radio.timer); if (radio.audio) { radio.audio.pause(); radio.audio.removeAttribute("src"); radio.audio.load(); } radioUI("desligado"); }
+  else { clearTimeout(radio.timer); clearInterval(radio.vigia); if (radio.audio) { radio.audio.pause(); radio.audio.removeAttribute("src"); radio.audio.load(); } radioUI("desligado"); }
 }
 function iniciarRadio() {
   const vol = document.getElementById("radioVol");
